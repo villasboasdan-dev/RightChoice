@@ -1,18 +1,51 @@
+import os
 import json
 import argparse
 import pdfplumber
-from pydantic import BaseModel, ValidationError
-from typing import List
+from google import genai
+from google.genai import types
+from pydantic import BaseModel, Field
+from typing import List, Optional
+from dotenv import load_dotenv, find_dotenv  # <-- Adicionamos find_dotenv aqui
 
-# 1. Definição do Schema (inalterado, pois está excelente)
+# 1. Busca especificamente pelo .env.local na raiz do projeto
+load_dotenv(find_dotenv(".env.local"))
+
+# 2. Busca a chave (ajuste o nome se lá no .env.local estiver diferente)
+api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+if not api_key:
+    raise ValueError(
+        "❌ Chave de API não encontrada! \n"
+        "Verifique se o nome da variável no .env.local está correto."
+    )
+
+# 3. Inicializa o novo cliente do SDK
+client = genai.Client(api_key=api_key)
+
+# ==========================================
+# DEFINIÇÃO DO SCHEMA (PYDANTIC)
+# ==========================================
 class Option(BaseModel):
     texto: str
     is_correta: bool
 
+class TextoAssociado(BaseModel):
+    id: str = Field(..., description="Um ID único gerado para este texto, ex: 'texto_01'")
+    titulo: Optional[str] = Field(None, description="Título do texto, se houver")
+    conteudo: str = Field(..., description="O conteúdo completo do texto de apoio")
+
 class Question(BaseModel):
+    numero: int = Field(..., description="O número da questão na prova")
     enunciado: str
     disciplina: str
+    texto_associado_id: Optional[str] = Field(None, description="ID do texto associado, se houver")
+    possui_imagem: bool = Field(False, description="Marque true se a questão depender de uma imagem/diagrama visível na página")
+    descricao_imagem: Optional[str] = Field(None, description="Se possui_imagem for true, descreva a imagem brevemente")
     opcoes: List[Option]
+
+class ChunkExtraction(BaseModel):
+    textos_de_apoio: List[TextoAssociado] = Field(default_factory=list)
+    questoes: List[Question] = Field(default_factory=list)
 
 class Concurso(BaseModel):
     banca: str
@@ -21,81 +54,98 @@ class Concurso(BaseModel):
 
 class ExportSchema(BaseModel):
     concurso: Concurso
-    questoes: List[Question]
+    textos_de_apoio: List[TextoAssociado] = Field(default_factory=list)
+    questoes: List[Question] = Field(default_factory=list)
 
-# 2. Funções do Pipeline ETL
-def extract_text_from_pdf(pdf_path: str) -> str:
-    """Extrai o texto bruto do PDF."""
-    raw_text = ""
+# ==========================================
+# FUNÇÕES DO PIPELINE ETL
+# ==========================================
+def extract_chunks_from_pdf(pdf_path: str, pages_per_chunk: int = 2) -> List[str]:
+    chunks = []
+    current_chunk = ""
+    
     with pdfplumber.open(pdf_path) as pdf:
-        for page in pdf.pages:
+        for i, page in enumerate(pdf.pages):
             text = page.extract_text()
             if text:
-                raw_text += text + "\n"
-    return raw_text
+                current_chunk += text + "\n\n"
+            
+            if (i + 1) % pages_per_chunk == 0 or (i + 1) == len(pdf.pages):
+                chunks.append(current_chunk)
+                current_chunk = ""
+                
+    return chunks
 
-def transform_text_with_llm(raw_text: str) -> dict:
-    """
-    Aqui entra a chamada para a API do LLM (ex: Google Gemini, OpenAI).
-    No código de produção real, você enviaria o 'raw_text' pedindo um JSON.
-    Para não quebrar a execução agora, retornaremos o JSON de demonstração.
-    """
-    # Exemplo de Prompt interno:
-    # "Atue como um extrator de dados. Leia o texto a seguir e retorne ESTRITAMENTE 
-    # um JSON seguindo o schema ExportSchema. Não adicione markdown."
+def process_chunk_with_llm(raw_text: str) -> ChunkExtraction:
+    prompt = f"""
+    Você é um extrator de dados de concursos. 
+    Abaixo está um TRECHO (algumas páginas) de uma prova. 
     
-    # Mock do retorno da API para fins da estrutura:
-    llm_response_json = {
-      "concurso": {
-        "banca": "FUNDAÇÃO CESGRANRIO",
-        "orgao": "TRANSPETRO",
-        "ano": 2018
-      },
-      "questoes": [
-        {
-          "enunciado": "Com base na leitura do texto, entende-se que o desabafo de Lobo Neves ao longo do texto deve-se à sua insatisfação com a(o)",
-          "disciplina": "LÍNGUA PORTUGUESA",
-          "opcoes": [
-            {"texto": "vida pública", "is_correta": False},
-            {"texto": "sua família", "is_correta": False},
-            {"texto": "seu casamento", "is_correta": False},
-            {"texto": "teatro da época", "is_correta": False},
-            {"texto": "glamour da sociedade", "is_correta": False}
-          ]
-        }
-      ]
-    }
-    return llm_response_json
+    Sua missão é extrair ABSOLUTAMENTE TODAS as questões e textos de apoio presentes neste trecho.
+    NÃO IGNORE NENHUMA QUESTÃO. SE HOUVER 5 QUESTÕES NO TEXTO, O JSON DEVE TER 5 QUESTÕES.
+    
+    TEXTO DO TRECHO:
+    {raw_text}
+    """
+    
+    # Sintaxe atualizada para o novo SDK (google-genai)
+    response = client.models.generate_content(
+        model='gemini-3.6-flash',
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema=ChunkExtraction,
+            temperature=0.0, 
+        ),
+    )
+    
+    raw_json_dict = json.loads(response.text)
+    return ChunkExtraction(**raw_json_dict)
 
+# ==========================================
+# ORQUESTRAÇÃO
+# ==========================================
 def parse_exam(pdf_path: str) -> ExportSchema:
-    print(f"Lendo PDF: {pdf_path}...")
-    raw_text = extract_text_from_pdf(pdf_path)
+    print(f"Lendo PDF: {pdf_path} e dividindo em lotes...")
+    chunks = extract_chunks_from_pdf(pdf_path, pages_per_chunk=2)
+    print(f"O PDF foi dividido em {len(chunks)} lotes.")
     
-    print("Enviando texto para processamento de IA...")
-    raw_json_dict = transform_text_with_llm(raw_text)
+    concurso_info = Concurso(banca="CESGRANRIO", orgao="TRANSPETRO", ano=2018)
     
-    print("Validando estrutura dos dados com Pydantic...")
-    try:
-        # Valida e converte o dict gerado pela IA no seu modelo estruturado
-        validated_data = ExportSchema(**raw_json_dict)
-        return validated_data
-    except ValidationError as e:
-        print("Erro de validação! A IA não retornou o formato esperado.")
-        print(e)
-        raise
+    todas_questoes = []
+    todos_textos = []
+    
+    for i, chunk in enumerate(chunks):
+        print(f"Processando lote {i + 1} de {len(chunks)}...")
+        try:
+            chunk_data = process_chunk_with_llm(chunk)
+            todas_questoes.extend(chunk_data.questoes)
+            todos_textos.extend(chunk_data.textos_de_apoio)
+            print(f" -> Lote {i + 1} extraído: {len(chunk_data.questoes)} questões encontradas.")
+        except Exception as e:
+            print(f" -> Erro ao processar o lote {i + 1}: {e}")
+            
+    final_data = ExportSchema(
+        concurso=concurso_info,
+        textos_de_apoio=todos_textos,
+        questoes=todas_questoes
+    )
+    
+    return final_data
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--input", required=True, help="Input PDF path")
-    parser.add_argument("--output", required=True, help="Output JSON path")
+    parser.add_argument("--input", required=True, help="Caminho do arquivo PDF de entrada")
+    parser.add_argument("--output", required=True, help="Caminho do arquivo JSON de saída")
     args = parser.parse_args()
     
     parsed_data = parse_exam(args.input)
     
     with open(args.output, "w", encoding="utf-8") as f:
         json.dump(parsed_data.model_dump(), f, indent=2, ensure_ascii=False)
-    
-    print(f"Extraction complete. Saved to {args.output}")
+        
+    print(f"\nExtração concluída com sucesso! Total de {len(parsed_data.questoes)} questões estruturadas.")
+    print(f"Salvo em {args.output}")
 
 if __name__ == "__main__":
     main()

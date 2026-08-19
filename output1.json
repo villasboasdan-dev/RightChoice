@@ -4,6 +4,43 @@
     "orgao": "TRANSPETRO",
     "ano": 2018
   },
-  "textos_de_apoio": [],
-  "questoes": []
+  "textos_de_apoio": [
+    {
+      "id": "texto_01",
+      "titulo": "Aprendo porque amo",
+      "conteudo": "Recordo a Adélia Prado: “Não quero faca nem queijo; quero é fome”. Se estou com fome e gosto de queijo, eu como queijo... Mas e se eu não gostar de queijo? Procuro outra coisa de que goste: banana, pão com manteiga, chocolate... Mas as coisas mudam de figura se minha namorada for mineira, gostar de queijo e for da opinião que gostar de queijo é uma questão de caráter. Aí, por amor à minha namorada, eu trato de aprender a gostar de queijo.\nLembro-me do filme “Assédio”, de Bernardo Bertolucci. A história se passa numa cidade do norte da Itália ou da Suíça. Um pianista vivia sozinho numa casa imensa que havia recebido como herança. Ele não conseguia cuidar da casa sozinho nem tinha dinheiro para pagar uma faxineira. Aí ele propôs uma troca: ofereceu moradia para quem se dispusesse a fazer os serviços de limpeza.\nApresentou-se uma jovem negra, recém-vinda da África, estudante de medicina. Linda! A jovem fazia medicina ocidental com a cabeça, mas o seu coração estava na música da sua terra, os atabaques, o ritmo, a dança. Enquanto varria e limpava, sofria ouvindo o pianista tocando uma música horrível: Bach, Brahms, Debussy... Aconteceu que o pianista se apaixonou por ela. Mas ela não quis saber de namoro. Achou que se tratava de assédio sexual e despachou o pianista falando sobre o horror da música que ele tocava.\nO pobre pianista, humilhado, recolheu-se à sua desilusão, mas uma grande transformação aconteceu: ele começou a frequentar os lugares onde se tocava música africana. Até que aquela música diferente entrou no seu corpo e deslizou para os seus dedos. De repente, a jovem de vassoura na mão começou a ouvir uma música diferente, música que mexia com o seu corpo e suas memórias... E foi assim que se iniciou uma estória de amor atravessado: ele, por causa do seu amor pela jovem, aprendendo a amar uma música de que nunca gostara, e a jovem, por causa do seu amor pela música africana, aprendendo a amar o pianista que não amara. Sabedoria da psicanálise: frequentemente, a gente aprende a gostar de queijo por meio do amor pela namorada que gosta de queijo...\nIsso me remete a uma inesquecível experiência infantil. Eu estava no primeiro ano do grupo. A professora era a dona Clotilde. Ela fazia o seguinte: sentava-se numa cadeira bem no meio da sala, num lugar onde todos a viam — acho que fazia de propósito, por maldade —, desabotoava a blusa até o estômago, enfiava a mão dentro dela e puxava para fora um seio lindo, liso, branco, aquele mamilo atrevido... E nós, meninos, de boca aberta... Mas isso durava não mais que cinco segundos, porque ela logo pegava o nenezinho e o punha para mamar. E lá ficávamos nós, sentindo coisas estranhas que não entendíamos: o corpo sabe coisas que a cabeça não sabe.\nTerminada a aula, os meninos faziam fila junto à dona Clotilde, pedindo para carregar sua pasta. Quem recebia a pasta era um felizardo, invejado. Como diz o velho ditado, “quem não tem seio carrega pasta”... Mas tem mais: o pai da dona Clotilde era dono de um botequim onde se vendia um doce chamado “mata-fome”, de que nunca gostei. Mas eu comprava um mata-fome e ia para casa comendo o mata-fome bem devagarzinho... Poeticamente, trata-se de uma metonímia: o “mata-fome” era o seio da dona Clotilde...\nRidendo dicere severum: rindo, dizer as coisas sérias... Pois rindo estou dizendo que frequentemente se aprende uma coisa de que não se gosta por se gostar da pessoa que a ensina. E isso porque — lição da psicanálise e da poesia — o amor faz a magia de ligar coisas separadas, até mesmo contraditórias. Pois a gente não guarda e agrada uma coisa que pertenceu à pessoa amada? Mas a “coisa” não é a pessoa amada! “É sim!”, dizem poesia, psicanálise e magia: a “coisa” ficou contagiada com a aura da pessoa amada.\n[...]\nA dona Clotilde nos dá a lição de pedagogia: quem deseja o seio, mas não pode prová-lo, realiza o seu amor poeticamente, por metonímia: carrega a pasta e come “mata-fome”...\nALVES, R. O desejo de ensinar e a arte de aprender. São Paulo: Fundação Educar, 2007. p. 30."
+    }
+  ],
+  "questoes": [
+    {
+      "numero": 1,
+      "enunciado": "Verifica-se como recurso fundamental à tese advogada pelo autor o uso da conotação, favorecida pelo emprego de elementos simbólicos.\nConstitui exemplo dessa afirmativa o seguinte período:",
+      "disciplina": "Língua Portuguesa",
+      "texto_associado_id": "texto_01",
+      "possui_imagem": false,
+      "descricao_imagem": null,
+      "opcoes": [
+        {
+          "texto": "(A) “Aí ele propôs uma troca: ofereceu moradia para quem se dispusesse a fazer os serviços de limpeza.” (ℓ. 15-17)",
+          "is_correta": false
+        },
+        {
+          "texto": "(B) “A jovem fazia medicina ocidental com a cabeça, mas o seu coração estava na música da sua terra” (ℓ. 19-21)",
+          "is_correta": false
+        },
+        {
+          "texto": "(C) “E foi assim que se iniciou uma estória de amor atravessado: ele, por causa do seu amor pela jovem, aprendendo a amar uma música de que nunca gostara, e a jovem, por causa do seu amor pela música africana, aprendendo a amar o pianista que não amara.” (ℓ. 36-41)",
+          "is_correta": false
+        },
+        {
+          "texto": "(D) “Ela fazia o seguinte: sentava-se numa cadeira bem no meio da sala, num lugar onde todos a viam — acho que fazia de propósito, por maldade —, desabotoava a blusa até o estômago, enfiava a mão dentro dela e puxava para fora um seio lindo, liso, branco” (ℓ. 47-52)",
+          "is_correta": false
+        },
+        {
+          "texto": "(E) “carrega a pasta e come ‘mata-fome...’” (ℓ. 83-84)",
+          "is_correta": true
+        }
+      ]
+    }
+  ]
 }

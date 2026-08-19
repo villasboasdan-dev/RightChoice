@@ -57,3 +57,72 @@ A mobile-first, installable Web PWA built on Next.js, Tailwind CSS, and Supabase
 
 * **Frontend Tests**: `npm run test` (Jest + React Testing Library)
 * **Python Tests**: `pytest scripts/tests/`
+
+## Mobile Access & PWA Deployment
+
+Since this application is a Progressive Web App (PWA) designed specifically for mobile-first environments, it requires **HTTPS** to activate its offline resilience, service worker caching, and to display the "Install" (Add to Home Screen) button on mobile devices.
+
+Below are the options to access, test, and deploy the application on your mobile device.
+
+### Option 1: Production Deployment (Vercel - Recommended)
+
+The absolute easiest and most secure way to run the PWA with full HTTPS and automatic builds is deploying to **Vercel** (it's free and optimized for Next.js).
+
+1. **Push your code** to a GitHub repository.
+2. **Sign in to Vercel** (https://vercel.com) using your GitHub account.
+3. **Import the repository**: Click "Add New" -> "Project" and select your repository.
+4. **Configure Environment Variables**: Under the "Environment Variables" section during setup, add:
+   * `NEXT_PUBLIC_SUPABASE_URL` = `your_supabase_url`
+   * `NEXT_PUBLIC_SUPABASE_ANON_KEY` = `your_supabase_anon_key`
+5. **Deploy**: Click "Deploy".
+6. **Access on Mobile**: Open the generated `https://your-project.vercel.app` URL on your phone's browser (Safari on iOS, Chrome on Android).
+7. **Install the PWA**:
+   * **iOS (Safari)**: Tap the **Share** button (box with an up arrow) and select **"Add to Home Screen"**.
+   * **Android (Chrome)**: Tap the **three dots** icon and select **"Install app"** or tap the prompt at the bottom.
+
+---
+
+### Option 2: Local Testing via HTTPS Tunnel (ngrok / VS Code Port Forwarding)
+
+If you want to run the application locally on your computer and test it on your phone **before deploying to production**, you must expose your local server with HTTPS so the browser recognizes PWA capability.
+
+#### Prerequisites for PWA Local Testing
+By default, `next-pwa` is disabled in development mode (`process.env.NODE_ENV === 'development'`). To test PWA features locally, you need to run the production build:
+```bash
+npm run build
+npm run start
+```
+This runs the local production server on port `3000`.
+
+#### Exposing with ngrok (Highly Recommended)
+1. Install [ngrok](https://ngrok.com/).
+2. Start the tunnel:
+   ```bash
+   ngrok http 3000
+   ```
+3. Copy the secure forwarding URL (`https://xxxx-xxxx.ngrok-free.app`).
+4. Open this `https://` URL in your mobile browser. You can now install it as a PWA!
+
+#### Exposing with VS Code Port Forwarding (If using VS Code)
+1. Go to the **Ports** panel in VS Code (usually next to the Terminal panel).
+2. Click **"Forward a Port"** and type `3000`.
+3. Right-click the **Port Visibility** column and set it to **"Public"**.
+4. Right-click the **Address** column and copy the local address.
+5. Send that address to your phone and open it (it uses HTTPS by default).
+
+---
+
+### Option 3: Local Network Access (Simple Browser View, No PWA Installation)
+
+If you only want to test the UI/UX responsive layouts on your mobile phone's browser and do not need to test offline capabilities, service workers, or install the application:
+
+1. Connect both your computer and your phone to the **same Wi-Fi network**.
+2. Find your computer's local IP address:
+   * **Windows**: Open PowerShell/CMD and run `ipconfig`. Look for the IPv4 Address (e.g., `192.168.1.15`).
+   * **macOS/Linux**: Run `ifconfig` or check network settings.
+3. Start the Next.js development server:
+   ```bash
+   npm run dev
+   ```
+4. On your mobile phone, open the browser and type your computer's IP address and port `3000` (e.g., `http://192.168.1.15:3000`).
+

@@ -1,0 +1,22 @@
+{
+  "name": "RightChoice Simulado Mobile",
+  "short_name": "RightChoice",
+  "description": "Simulado móvel offline-resilient para o concurso Cesgranrio / Petrobras",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f9fafb",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "/icons/icon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
