@@ -1,0 +1,35 @@
+{
+  "concurso": {
+    "banca": "Cesgranrio",
+    "orgao": "Petrobras",
+    "ano": 2023
+  },
+  "questoes": [
+    {
+      "enunciado": "Qual a capital do Brasil?",
+      "disciplina": "Geografia",
+      "opcoes": [
+        {
+          "texto": "Rio de Janeiro",
+          "is_correta": false
+        },
+        {
+          "texto": "São Paulo",
+          "is_correta": false
+        },
+        {
+          "texto": "Brasília",
+          "is_correta": true
+        },
+        {
+          "texto": "Salvador",
+          "is_correta": false
+        },
+        {
+          "texto": "Belo Horizonte",
+          "is_correta": false
+        }
+      ]
+    }
+  ]
+}
