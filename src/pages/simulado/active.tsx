@@ -166,24 +166,24 @@ export default function ActiveSessionPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-6 font-sans">
-        <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-4"></div>
-        <p className="text-gray-600 font-medium">Buscando questões no banco de dados...</p>
-        <p className="text-xs text-gray-400 mt-2">Isso pode levar alguns segundos dependendo da rede.</p>
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 font-sans">
+        <div className="w-14 h-14 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mb-6"></div>
+        <p className="text-slate-700 font-bold text-lg">Preparando seu Simulado...</p>
+        <p className="text-sm text-slate-400 mt-2">Buscando questões do concurso no banco de dados.</p>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-6 font-sans text-center">
-        <div className="bg-red-50 text-red-700 p-4 rounded-2xl border border-red-100 max-w-md shadow-sm mb-6">
-          <h2 className="font-bold text-lg mb-2">Erro de Carregamento</h2>
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 font-sans text-center">
+        <div className="bg-red-50 text-red-700 p-6 rounded-3xl border border-red-100 max-w-md shadow-lg shadow-red-100/50 mb-6">
+          <h2 className="font-bold text-xl mb-3">Ops! Ocorreu um Erro</h2>
           <p className="text-sm leading-relaxed">{error}</p>
         </div>
         <button 
           onClick={() => router.push('/')}
-          className="bg-gray-900 text-white font-bold px-8 py-3 rounded-xl hover:bg-gray-800 transition"
+          className="bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold px-8 py-4 rounded-2xl active:scale-95 transition shadow-md shadow-indigo-100"
         >
           Voltar ao Início
         </button>
@@ -193,34 +193,45 @@ export default function ActiveSessionPage() {
 
   if (!session || session.questoes_selecionadas.length === 0) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-        <p className="text-gray-500">Nenhum simulado ativo encontrado.</p>
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <p className="text-slate-500 font-semibold">Nenhum simulado ativo encontrado.</p>
       </div>
     );
   }
 
   const currentQuestion = session.questoes_selecionadas[currentIdx];
+  const progressPercent = (currentIdx / session.questoes_selecionadas.length) * 100;
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col font-sans">
+    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
       {showToast && <WarningToast message="Atenção: Algumas disciplinas tiveram quantidade adaptada devido ao banco de questões." />}
-      <div className="p-4 bg-white shadow-sm flex-shrink-0 border-b border-gray-100">
+      
+      <div className="p-4 bg-white shadow-sm flex-shrink-0 border-b border-slate-100">
         <Timer 
           totalSecondsRemaining={session.tempo_restante_segundos} 
           questionTimeSeconds={session.cronometro_questoes[currentQuestion?.id] || 0}
           onTimeout={() => handleTimeout()}
           hideQuestionTime={prefs.ocultar_tempo_questao}
         />
-        <div className="flex justify-between items-center text-sm font-semibold text-blue-600 mb-2 mt-2">
-          <span>Questão {currentIdx + 1} de {session.questoes_selecionadas.length}</span>
-          <span className="bg-blue-50 px-2.5 py-1 rounded-md text-xs font-bold uppercase">{currentQuestion?.disciplina}</span>
+        
+        {/* Visual Progress Bar */}
+        <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden mb-4 border border-slate-200/40">
+          <div 
+            className="bg-indigo-600 h-full rounded-full transition-all duration-300 ease-out" 
+            style={{ width: `${progressPercent}%` }}
+          />
         </div>
-        <p className="text-lg font-medium text-gray-900 leading-relaxed mt-3 whitespace-pre-wrap">
+
+        <div className="flex justify-between items-center text-sm font-semibold mb-2 mt-2">
+          <span className="text-slate-500 font-extrabold text-xs tracking-wider uppercase">Questão {currentIdx + 1} de {session.questoes_selecionadas.length}</span>
+          <span className="bg-indigo-50 text-indigo-600 px-3 py-1 rounded-full text-xs font-bold tracking-wide uppercase">{currentQuestion?.disciplina}</span>
+        </div>
+        <p className="text-lg sm:text-xl font-bold text-slate-800 leading-relaxed mt-3 whitespace-pre-wrap">
           {currentQuestion?.enunciado}
         </p>
       </div>
 
-      <div className="flex-1 p-4 overflow-y-auto space-y-3 max-w-md mx-auto w-full">
+      <div className="flex-1 p-4 overflow-y-auto max-w-md mx-auto w-full">
         {currentQuestion?.opcoes.map((opt: any) => (
           <OptionButton 
             key={opt.id}
@@ -238,10 +249,10 @@ export default function ActiveSessionPage() {
         ))}
       </div>
 
-      <div className="p-4 bg-white border-t border-gray-100 flex justify-between flex-shrink-0">
+      <div className="p-4 bg-white border-t border-slate-100 flex justify-between flex-shrink-0 max-w-md mx-auto w-full rounded-t-3xl shadow-lg">
         <button 
           onClick={() => setCurrentIdx(Math.max(0, currentIdx - 1))}
-          className="px-6 py-3 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl font-bold transition disabled:opacity-50"
+          className="px-6 py-4 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 rounded-2xl font-extrabold transition duration-150 disabled:opacity-50"
           disabled={currentIdx === 0}
         >
           Anterior
@@ -254,7 +265,7 @@ export default function ActiveSessionPage() {
               handleTimeout();
             }
           }}
-          className="px-8 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold transition shadow-md shadow-blue-100"
+          className="px-8 py-4 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white rounded-2xl font-extrabold transition duration-150 shadow-md shadow-indigo-100"
         >
           {currentIdx < session.questoes_selecionadas.length - 1 ? 'Próxima' : 'Finalizar'}
         </button>

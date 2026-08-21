@@ -39,6 +39,8 @@ Antes de iniciar, o candidato pode configurar a ocultação do tempo gasto na qu
 - **FR-006**: O sistema DEVE persistir as preferências de configuração do usuário (como exibição do cronômetro da questão e feedback instantâneo) localmente (`localStorage` sob a chave `user_preferences`) para que sejam carregadas por padrão nas sessões futuras.
 - **FR-007**: Quando o cronômetro de Tempo Restante chegar a zero, o sistema DEVE finalizar a sessão automaticamente, bloquear novas respostas e redirecionar imediatamente o candidato para a tela de resultados.
 - **FR-008**: O sistema DEVE salvar o histórico de simulados concluídos (contendo data, duração, pontuação final e desempenho por disciplina) localmente (`localStorage` sob a chave `session_history`), possibilitando exibir uma lista de progresso no painel inicial do aplicativo.
+- **FR-009**: O sistema DEVE apresentar uma barra de progresso visual de preenchimento contínuo no topo do simulado ativo para refletir o andamento atual em relação ao total de questões.
+- **FR-010**: O sistema DEVE empregar estilos visuais gamificados baseados em cantos amplamente arredondados (`rounded-xl` / `rounded-full`), sombras suaves para profundidade e cores vibrantes saturadas para sinalizar acerto, erro e seleção.
 
 ### Key Entities
 - **Concurso**: Define Banca (Cesgranrio), Órgão (Petrobras/Transpetro) e Ano.

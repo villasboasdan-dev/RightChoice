@@ -24,45 +24,63 @@ export default function ResultsPage() {
 
   if (!result) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
-        <p className="text-gray-500">Nenhum resultado recente encontrado.</p>
-        <button onClick={() => router.push('/')} className="ml-4 text-blue-600 underline">Voltar</button>
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <p className="text-slate-500 font-semibold">Nenhum resultado recente encontrado.</p>
+        <button onClick={() => router.push('/')} className="ml-4 text-indigo-600 font-bold underline">Voltar</button>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6 font-sans">
-      <div className="max-w-md mx-auto bg-white rounded-2xl shadow-sm border p-8 text-center mt-10">
-        <h1 className="text-3xl font-extrabold text-gray-900 mb-2">Simulado Concluído!</h1>
-        <p className="text-gray-500 mb-4">Tempo planejado: {result.duracao_planejada_minutos} minutos</p>
-        <p className="text-sm text-gray-400 mb-6">Tempo decorrido: {formatTime(result.tempo_gasto_segundos)}</p>
+    <div className="min-h-screen bg-slate-50 p-4 sm:p-6 font-sans">
+      <div className="max-w-md mx-auto bg-white rounded-3xl shadow-xl border border-slate-100 p-6 sm:p-8 text-center mt-6">
+        <div className="w-20 h-20 bg-indigo-100 rounded-full flex items-center justify-center mx-auto mb-4 shadow-inner">
+          <span className="text-4xl">🏆</span>
+        </div>
+        <h1 className="text-3xl font-black text-slate-900 mb-1">Simulado Concluído!</h1>
+        <p className="text-slate-400 text-sm font-semibold tracking-wide uppercase mb-6">Excelente esforço!</p>
+
+        <div className="grid grid-cols-2 gap-3 mb-6">
+          <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-100/80">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Tempo Planejado</span>
+            <span className="text-base font-extrabold text-slate-700">{result.duracao_planejada_minutos} min</span>
+          </div>
+          <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-100/80">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Tempo Decorrido</span>
+            <span className="text-base font-extrabold text-slate-700">{formatTime(result.tempo_gasto_segundos)}</span>
+          </div>
+        </div>
         
-        <div className="bg-blue-50 text-blue-800 rounded-xl p-6 mb-6">
-          <p className="text-sm font-semibold uppercase tracking-wide">Sua Pontuação</p>
+        <div className="bg-indigo-600 text-white rounded-3xl p-6 mb-6 shadow-xl shadow-indigo-100">
+          <p className="text-xs font-bold uppercase tracking-widest text-indigo-200">Sua Pontuação Total</p>
           <p className="text-5xl font-black mt-2">
-            {result.pontuacao_total} <span className="text-2xl text-blue-400">/ {result.total_questoes}</span>
+            {result.pontuacao_total} <span className="text-2xl text-indigo-300">/ {result.total_questoes}</span>
           </p>
+          <p className="text-xs text-indigo-200/80 mt-1.5 font-medium">Acertos calculados automaticamente</p>
         </div>
 
         {/* Breakdown per Discipline */}
         <div className="text-left mb-8">
-          <h2 className="text-lg font-bold text-gray-800 mb-3 border-b pb-2">Desempenho por Disciplina</h2>
+          <h2 className="text-lg font-black text-slate-800 mb-4 border-b border-slate-100 pb-2">Desempenho por Disciplina</h2>
           {(!result.desempenho_por_disciplina || Object.entries(result.desempenho_por_disciplina).length === 0) ? (
-            <p className="text-sm text-gray-500 italic">Nenhum dado por disciplina disponível.</p>
+            <p className="text-sm text-slate-500 italic">Nenhum dado por disciplina disponível.</p>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-4">
               {Object.entries(result.desempenho_por_disciplina).map(([disc, stats]) => {
                 const percent = stats.total > 0 ? Math.round((stats.corretas / stats.total) * 100) : 0;
+                let barColor = 'bg-indigo-600';
+                if (percent >= 70) barColor = 'bg-emerald-500';
+                else if (percent < 50) barColor = 'bg-rose-500';
+
                 return (
-                  <div key={disc} className="bg-gray-50 p-3 rounded-lg border border-gray-100">
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="font-semibold text-sm text-gray-700">{disc}</span>
-                      <span className="text-xs font-bold text-gray-500">{stats.corretas} / {stats.total} ({percent}%)</span>
+                  <div key={disc} className="bg-slate-50/70 p-4 rounded-2xl border border-slate-100">
+                    <div className="flex justify-between items-center mb-1.5">
+                      <span className="font-bold text-sm text-slate-700 leading-tight">{disc}</span>
+                      <span className="text-xs font-extrabold text-slate-500 shrink-0 ml-3">{stats.corretas} / {stats.total} ({percent}%)</span>
                     </div>
-                    <div className="w-full bg-gray-200 h-2 rounded-full overflow-hidden">
+                    <div className="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden">
                       <div 
-                        className="bg-blue-600 h-full rounded-full" 
+                        className={`${barColor} h-full rounded-full transition-all duration-300`} 
                         style={{ width: `${percent}%` }}
                       />
                     </div>
@@ -75,7 +93,7 @@ export default function ResultsPage() {
 
         <button 
           onClick={() => router.push('/')}
-          className="w-full bg-gray-900 text-white font-bold py-4 rounded-xl active:bg-gray-800 transition"
+          className="w-full bg-slate-900 hover:bg-slate-800 text-white font-black py-4 rounded-2xl active:scale-95 transition shadow-lg shadow-slate-200"
         >
           Voltar ao Início
         </button>

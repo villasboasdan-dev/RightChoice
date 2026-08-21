@@ -23,12 +23,14 @@
 | 2 horas | 50% da quantidade do edital  | Revisão aprofundada com tempo moderado. |
 | 1 hora | 25% da quantidade do edital  | Repetição rápida (ideal para rotina de transporte/intervalos). |
 
-## 5. Interface e Experiência do Usuário (UI/UX)
-* Alta Fricção Zero: Botões largos para as alternativas, facilitando o toque em movimento (ex: estudando no transporte público).
-* Configuração de Tempo: Cronômetro triplo exibindo Tempo Total Decorrido, Tempo na Questão Atual e Tempo Restante.
-* Ocultação de Tempo: O usuário conta com a opção explícita de ocultar o tempo gasto por questão em tempo real antes de iniciar.
-* Configuração de Feedback: O usuário pode optar por receber a mudança de cor nos botões de alternativa (verde para acerto, vermelho para erro) imediatamente.
-* Ocultação de Feedback: É possível desativar a confirmação de acerto/erro para descobrir o resultado apenas no final da sessão.
+## 5. Interface e Experiência do Usuário (UI/UX) - Gamificação Lite
+* **Estilo Visual Moderno e Gamificado**: Utilização de paletas de cores vibrantes (tons de índigo, esmeralda, rosa e violeta) com sombras suaves (`shadow-md`, `shadow-indigo-100`) e elementos altamente arredondados (formato pill-shape, `rounded-xl`, `rounded-full`).
+* **Barra de Progresso Visual**: No topo da sessão ativa, uma barra de progresso colorida e contínua DEVE indicar visualmente a porcentagem de conclusão do simulado em vez de apenas texto.
+* **Alta Fricção Zero**: Botões extra-largos com cantos arredondados, preenchimento generoso e efeitos de toque táteis para as alternativas, facilitando o toque em movimento (ex: estudando no transporte público).
+* **Configuração de Tempo**: Cronômetro triplo exibindo Tempo Total Decorrido, Tempo na Questão Atual e Tempo Restante.
+* **Ocultação de Tempo**: O usuário conta com a opção explícita de ocultar o tempo gasto por questão em tempo real antes de iniciar.
+* **Configuração de Feedback**: O usuário pode optar por receber a mudança de cor vibrante nos botões de alternativa (verde para acerto, vermelho para erro) imediatamente com animações de toque.
+* **Ocultação de Feedback**: É possível desativar a confirmação de acerto/erro para descobrir o resultado apenas no final da sessão.
 
 ## 6. Requisitos de Dados (Modelagem Básica)
 * O banco de dados precisará conter a Banca e Órgão.
