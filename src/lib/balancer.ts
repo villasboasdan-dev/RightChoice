@@ -7,6 +7,51 @@ export interface GenerationResult {
   hasFallback: boolean;
 }
 
+export const SPECIFIC_KNOWLEDGE_ORDER = [
+  "Probabilidade e estatística",
+  "Sinais e sistemas",
+  "Instrumentação industrial",
+  "Controle linear contínuo",
+  "Controle linear discreto",
+  "Circuitos elétricos",
+  "Eletrônica digital",
+  "Eletrônica analógica",
+  "Eletrônica de potência",
+  "Máquinas elétricas",
+  "Termodinâmica",
+  "Mecânica dos fluidos",
+  "Redes de computadores",
+  "Robótica",
+  "Arquitetura de computadores",
+  "Algoritmos e estruturas de dados",
+  "Banco de dados relacional",
+  "Sistemas operacionais"
+];
+
+export function getDisciplineOrder(disciplina: string): number {
+  const norm = disciplina.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  
+  if (norm.includes("portuguesa") || norm === "portugues") {
+    return 1;
+  }
+  if (norm.includes("inglesa") || norm === "ingles") {
+    return 2;
+  }
+  
+  // Find index in specific knowledge
+  const specificIndex = SPECIFIC_KNOWLEDGE_ORDER.findIndex(topic => {
+    const topicNorm = topic.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return norm === topicNorm || norm.includes(topicNorm) || topicNorm.includes(norm);
+  });
+  
+  if (specificIndex !== -1) {
+    return 3 + specificIndex;
+  }
+  
+  // Any other discipline goes after
+  return 1000;
+}
+
 export function scaleDistribution(config: DistributionConfig, scaleFactor: number): DistributionConfig {
   const scaled: DistributionConfig = {};
   for (const [disc, count] of Object.entries(config)) {
@@ -58,8 +103,8 @@ export function generateSession(
     selected.push(...remainingPool.slice(0, deficit));
   }
 
-  // Final shuffle of the selected questions so subjects are mixed
-  selected.sort(() => Math.random() - 0.5);
+  // Sort selected questions: Portuguese, then English, then Specific Knowledge in Cronograma order
+  selected.sort((a, b) => getDisciplineOrder(a.disciplina) - getDisciplineOrder(b.disciplina));
 
   return {
     questions: selected.slice(0, totalQuestions),

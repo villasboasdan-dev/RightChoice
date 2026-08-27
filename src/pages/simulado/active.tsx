@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/router';
 import { storage, ActiveSession, UserPreferences } from '../../services/storage';
 import { Timer } from '../../components/Timer';
@@ -15,6 +15,12 @@ export default function ActiveSessionPage() {
   const [showToast, setShowToast] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isLocking, setIsLocking] = useState(false);
+  const lockTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (lockTimeout.current) clearTimeout(lockTimeout.current);
+  }, []);
 
   // 1. Initial Load: load preferences and resume session or fetch questions to start a new one
   useEffect(() => {
@@ -164,6 +170,24 @@ export default function ActiveSessionPage() {
     router.replace('/simulado/results');
   };
 
+  // Seleção de alternativa com trava tátil transitória (debounce ~400ms) contra duplo-clique.
+  const selectOption = (questaoId: string, opcaoId: string) => {
+    if (isLocking) return;
+    setIsLocking(true);
+    if (lockTimeout.current) clearTimeout(lockTimeout.current);
+    lockTimeout.current = setTimeout(() => setIsLocking(false), 400);
+
+    setSession(prev => {
+      if (!prev) return prev;
+      const updated = {
+        ...prev,
+        respostas_usuario: { ...prev.respostas_usuario, [questaoId]: opcaoId },
+      };
+      storage.saveActiveSession(updated);
+      return updated;
+    });
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 font-sans">
@@ -199,21 +223,50 @@ export default function ActiveSessionPage() {
     );
   }
 
+  const totalQuestions = session.questoes_selecionadas.length;
   const currentQuestion = session.questoes_selecionadas[currentIdx];
-  const progressPercent = (currentIdx / session.questoes_selecionadas.length) * 100;
+  const answeredCount = session.questoes_selecionadas.filter(
+    q => session.respostas_usuario[q.id]
+  ).length;
+  const correctCount = session.questoes_selecionadas.filter(q => {
+    const ans = session.respostas_usuario[q.id];
+    const correct = q.opcoes?.find((o: any) => o.is_correta);
+    return ans && correct && ans === correct.id;
+  }).length;
+  const progressPercent = (answeredCount / totalQuestions) * 100;
+  const scoreLabel = prefs.feedback_imediato
+    ? `${correctCount} pts`
+    : `${answeredCount}/${totalQuestions}`;
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
       {showToast && <WarningToast message="Atenção: Algumas disciplinas tiveram quantidade adaptada devido ao banco de questões." />}
-      
+
       <div className="p-4 bg-white shadow-sm flex-shrink-0 border-b border-slate-100">
-        <Timer 
-          totalSecondsRemaining={session.tempo_restante_segundos} 
+        {/* Header: saída · Score · (cronômetro abaixo) */}
+        <div className="flex items-center justify-between mb-3">
+          <button
+            type="button"
+            onClick={() => router.push('/')}
+            aria-label="Sair do simulado"
+            className="w-9 h-9 flex items-center justify-center rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 text-lg font-bold active:scale-95 transition"
+          >
+            ✕
+          </button>
+          <div className="flex flex-col items-center">
+            <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 leading-none">Score</span>
+            <span className="text-base font-black text-indigo-600 tracking-tight mt-0.5">{scoreLabel}</span>
+          </div>
+          <div className="w-9 h-9" aria-hidden="true" />
+        </div>
+
+        <Timer
+          totalSecondsRemaining={session.tempo_restante_segundos}
+          totalElapsedSeconds={session.tempo_total_decorrido_segundos}
           questionTimeSeconds={session.cronometro_questoes[currentQuestion?.id] || 0}
-          onTimeout={() => handleTimeout()}
           hideQuestionTime={prefs.ocultar_tempo_questao}
         />
-        
+
         {/* Visual Progress Bar */}
         <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden mb-4 border border-slate-200/40">
           <div 
@@ -223,7 +276,7 @@ export default function ActiveSessionPage() {
         </div>
 
         <div className="flex justify-between items-center text-sm font-semibold mb-2 mt-2">
-          <span className="text-slate-500 font-extrabold text-xs tracking-wider uppercase">Questão {currentIdx + 1} de {session.questoes_selecionadas.length}</span>
+          <span className="text-slate-500 font-extrabold text-xs tracking-wider uppercase">Questão {currentIdx + 1} de {totalQuestions}</span>
           <span className="bg-indigo-50 text-indigo-600 px-3 py-1 rounded-full text-xs font-bold tracking-wide uppercase">{currentQuestion?.disciplina}</span>
         </div>
         <p className="text-lg sm:text-xl font-bold text-slate-800 leading-relaxed mt-3 whitespace-pre-wrap">
@@ -239,12 +292,8 @@ export default function ActiveSessionPage() {
             isSelected={session.respostas_usuario[currentQuestion.id] === opt.id}
             isCorrect={opt.is_correta}
             showImmediateFeedback={prefs.feedback_imediato}
-            onClick={() => {
-              const updated = { ...session };
-              updated.respostas_usuario[currentQuestion.id] = opt.id;
-              setSession(updated);
-              storage.saveActiveSession(updated);
-            }}
+            locked={isLocking}
+            onClick={() => selectOption(currentQuestion.id, opt.id)}
           />
         ))}
       </div>

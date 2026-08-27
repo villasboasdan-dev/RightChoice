@@ -1,50 +1,47 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+<!--
+Sync Impact Report:
+- Version change: [CONSTITUTION_VERSION] -> 1.1.0
+- List of modified principles:
+  - [PRINCIPLE_1_NAME] -> I. Low Cognitive Load & Mobile-First UX
+  - [PRINCIPLE_2_NAME] -> II. Standardized Mobile PWA Layout
+  - [PRINCIPLE_3_NAME] -> III. Tactile 3D Micro-interactions
+  - [PRINCIPLE_4_NAME] -> IV. State Locking & Double-Action Protection
+  - [PRINCIPLE_5_NAME] -> V. Conditional Media Rendering & Accessibility
+- Added sections:
+  - Tech Stack & Interface Constraints
+  - Compliance & Interface Quality Gates
+- Removed sections:
+  - None
+- Follow-up TODOs:
+  - None (All placeholders successfully resolved)
+-->
+
+# RightChoice Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Low Cognitive Load & Mobile-First UX
+The user interface MUST prioritize a mobile-first PWA design that minimizes cognitive load during high-repetition practice. Backgrounds MUST remain neutral (e.g., `bg-gray-50`), with vibrant high-contrast colors (green and red) reserved exclusively for correct/incorrect feedback states. Typography MUST prioritize clean, readable geometric fonts.
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+### II. Standardized Mobile PWA Layout
+The simulator layout MUST feature a header with a close button (`✕`), progress indicator, and timer. Below the header, a horizontal progress bar (`rounded-full`) MUST show advancement. The main body MUST use a vertical flexbox to organize the question text and stack the five multiple-choice options.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### III. Tactile 3D Micro-interactions
+Selection buttons MUST simulate physical depth (3D effect) using Tailwind thick bottom borders (e.g., `border-b-[6px]`). On tap, the buttons MUST visually sink (`active:translate-y-1 active:border-b-[2px]`) to provide immediate haptic/tactile feedback.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### IV. State Locking & Double-Action Protection
+After the user clicks an option, the UI MUST immediately disable and lock all alternative buttons. This prevents double-clicks and concurrent state updates, changing the option colors (neutral to green/red) without triggering duplicate events or requests.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### V. Conditional Media Rendering & Accessibility
+The layout MUST conditionally render media and texts when flags such as `possui_imagem` or `texto_apoio_id` are true. All user-interactive states, tactile transitions, and state locking behaviors MUST be validated via Jest and React Testing Library.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+## Tech Stack & Interface Constraints
+The interface is built using Next.js (Pages router) with React and TypeScript, styled with TailwindCSS, and tested via Jest and React Testing Library using SWC. No arbitrary style overrides or unapproved libraries are allowed.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
-
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
-
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+## Compliance & Interface Quality Gates
+All interface modifications must undergo automated testing and mobile viewport validation. Tactical states, button depth, and double-click protections must be covered by unit/integration tests before merging.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
+All PRs and design reviews must verify compliance with mobile-first usability and state locking. Complexity must be fully justified. Developers should reference specs in `specs/` and `specs_frontend/` for UI conventions.
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
-
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.1.0 | **Ratified**: 2026-08-20 | **Last Amended**: 2026-08-20

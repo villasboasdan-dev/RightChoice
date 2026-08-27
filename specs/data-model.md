@@ -16,12 +16,25 @@ CREATE TABLE concursos (
     created_at TIMESTAMPTZ DEFAULT now()
 );
 
+-- Textos de Apoio Table (comprehension passages shared by multiple questions)
+CREATE TABLE textos_de_apoio (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    concurso_id UUID REFERENCES concursos(id) ON DELETE CASCADE,
+    chave_extracao VARCHAR(50),   -- temporary id from the ETL pipeline (e.g. 'texto_01')
+    titulo TEXT,
+    conteudo TEXT NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+
 -- Questoes Table
 CREATE TABLE questoes (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     concurso_id UUID REFERENCES concursos(id) ON DELETE CASCADE,
+    texto_apoio_id UUID REFERENCES textos_de_apoio(id) ON DELETE SET NULL, -- nullable
     enunciado TEXT NOT NULL,
-    disciplina VARCHAR(100) NOT NULL, -- e.g., 'Português', 'Matemática', 'Conhecimentos Específicos'
+    disciplina VARCHAR(100) NOT NULL, -- e.g. 'Língua Portuguesa', 'Língua Inglesa', 'Circuitos elétricos'
+    possui_imagem BOOLEAN NOT NULL DEFAULT false,
+    descricao_imagem TEXT,          -- textual description when possui_imagem = true (no image file hosted)
     created_at TIMESTAMPTZ DEFAULT now()
 );
 
@@ -36,7 +49,14 @@ CREATE TABLE opcoes (
 
 -- Index for fast random retrieval and discipline filtering
 CREATE INDEX idx_questoes_disciplina ON questoes(disciplina);
+CREATE INDEX idx_questoes_texto_apoio ON questoes(texto_apoio_id);
 ```
+
+> **Frontend read shape** (`src/services/db.ts` → `DBQuestao`): `getAllQuestions()`
+> seleciona `id, enunciado, disciplina` + join de `concursos (id, banca, orgao, ano)`
+> e `opcoes (id, texto, is_correta)`. Os campos `texto_apoio_id`, `possui_imagem`,
+> `descricao_imagem` e o join com `textos_de_apoio` entram na Próxima Fase
+> (ver `specs_frontend/spec_frontend.md` §7).
 
 ---
 
@@ -65,11 +85,11 @@ Stores active session progress to enable resumption and guard against browser re
     {
       "id": "a9880f12-0051-460f-90b1-4fbf01d1dcb3",
       "enunciado": "De acordo com as regras de concordância, a frase correta é...",
-      "disciplina": "Português",
-      "concurso": { "banca": "Cesgranrio", "orgao": "Petrobras", "ano": 2023 },
+      "disciplina": "Língua Portuguesa",
+      "concursos": { "id": "...", "banca": "Cesgranrio", "orgao": "Petrobras", "ano": 2023 },
       "opcoes": [
-        { "id": "1", "texto": "Fazem dez anos que não o vejo." },
-        { "id": "2", "texto": "Faz dez anos que não o vejo." }
+        { "id": "1", "texto": "Fazem dez anos que não o vejo.", "is_correta": false },
+        { "id": "2", "texto": "Faz dez anos que não o vejo.", "is_correta": true }
       ]
     }
   ],
@@ -95,9 +115,9 @@ Stores an array of completed sessions.
     "pontuacao_total": 85,
     "total_questoes": 100,
     "desempenho_por_disciplina": {
-      "Português": { "corretas": 18, "total": 20 },
-      "Matemática": { "corretas": 12, "total": 20 },
-      "Conhecimentos Específicos": { "corretas": 55, "total": 60 }
+      "Língua Portuguesa": { "corretas": 8, "total": 10 },
+      "Língua Inglesa": { "corretas": 6, "total": 10 },
+      "Circuitos elétricos": { "corretas": 4, "total": 6 }
     }
   }
 ]

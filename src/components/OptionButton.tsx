@@ -6,39 +6,50 @@ interface OptionButtonProps {
   isCorrect?: boolean | null; // null if not revealed yet
   onClick: () => void;
   showImmediateFeedback?: boolean;
+  /** Trava tátil transitória: desabilita hover/afundamento e ignora cliques (debounce). */
+  locked?: boolean;
 }
 
-export const OptionButton: React.FC<OptionButtonProps> = ({ 
-  texto, 
-  isSelected, 
-  isCorrect, 
+export const OptionButton: React.FC<OptionButtonProps> = ({
+  texto,
+  isSelected,
+  isCorrect,
   onClick,
-  showImmediateFeedback = false
+  showImmediateFeedback = false,
+  locked = false,
 }) => {
-  let bgColor = 'bg-white hover:bg-slate-50 text-gray-800';
-  let borderColor = 'border-slate-200';
-  let shadowColor = 'shadow-sm';
-  
+  // Tons neutros por padrão; cores absolutas só após a interação (Constituição I / IV).
+  let bgColor = 'bg-white text-slate-800';
+  let borderColor = 'border-slate-200 border-b-slate-300';
+
   if (showImmediateFeedback && isSelected) {
     if (isCorrect) {
-      bgColor = 'bg-emerald-500 text-white font-semibold';
-      borderColor = 'border-emerald-600';
-      shadowColor = 'shadow-md shadow-emerald-100';
+      bgColor = 'bg-emerald-500 text-white font-bold';
+      borderColor = 'border-emerald-600 border-b-emerald-700';
     } else {
-      bgColor = 'bg-rose-500 text-white font-semibold';
-      borderColor = 'border-rose-600';
-      shadowColor = 'shadow-md shadow-rose-100';
+      bgColor = 'bg-rose-500 text-white font-bold';
+      borderColor = 'border-rose-600 border-b-rose-700';
     }
   } else if (isSelected) {
-    bgColor = 'bg-indigo-600 text-white font-semibold';
-    borderColor = 'border-indigo-700';
-    shadowColor = 'shadow-md shadow-indigo-200';
+    bgColor = 'bg-indigo-600 text-white font-bold';
+    borderColor = 'border-indigo-700 border-b-indigo-800';
   }
+
+  // Profundidade mecânica 3D (Constituição III): borda inferior espessa + afundamento no toque.
+  const tactile = locked
+    ? 'border-b-[6px] cursor-default'
+    : 'border-b-[6px] hover:brightness-[0.98] active:translate-y-1 active:border-b-[2px]';
 
   return (
     <button
-      onClick={onClick}
-      className={`w-full text-left px-6 py-4 my-3 rounded-2xl border-2 transition-all duration-150 active:scale-[0.99] min-h-[64px] focus:outline-none flex items-center ${bgColor} ${borderColor} ${shadowColor}`}
+      type="button"
+      onClick={() => {
+        if (locked) return;
+        onClick();
+      }}
+      aria-pressed={isSelected}
+      aria-disabled={locked}
+      className={`w-full text-left px-6 py-4 my-3 rounded-2xl border-2 transition-all duration-100 min-h-[64px] focus:outline-none flex items-center ${bgColor} ${borderColor} ${tactile}`}
     >
       <span className="text-base sm:text-lg leading-relaxed">{texto}</span>
     </button>
