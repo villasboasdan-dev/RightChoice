@@ -42,9 +42,9 @@ grava respostas no banco.
   Língua Portuguesa → Língua Inglesa → conhecimentos específicos na ordem do
   "Cronograma de Estudos" (constante `SPECIFIC_KNOWLEDGE_ORDER` em `balancer.ts`),
   não embaralhadas.
-- **Mídia condicional (`possui_imagem` / `texto_apoio_id`)**: especificada na
-  seção 7 (Próxima Fase). Não implementada nesta rodada. Imagens entram como
-  descrição textual (`descricao_imagem`) — não há hospedagem de arquivos de imagem.
+- **Mídia condicional (`possui_imagem` / `texto_apoio_id`)**: implementada
+  (seção 7, 2026-08-27). Textos de apoio em painel recolhível; imagens das questões
+  renderizadas do PDF (pipeline com visão) e hospedadas no Supabase Storage.
 - **Tipografia**: fonte arredondada = **Nunito** (via `next/font/google`).
 
 ---
@@ -140,8 +140,7 @@ instantaneamente sem reload.
 - **Questao** (`questoes`): enunciado, disciplina, `concurso_id`,
   `texto_apoio_id?`, `possui_imagem`, `descricao_imagem?`.
 - **Opcao** (`opcoes`): texto, `is_correta`, `questao_id`.
-- **TextoDeApoio** (`textos_de_apoio`): título, conteúdo, `concurso_id`
-  (usado apenas na Próxima Fase — ver seção 7).
+- **TextoDeApoio** (`textos_de_apoio`): título, conteúdo, `concurso_id` (seção 7).
 
 Esquemas completos (SQL + `localStorage`) em [`specs/data-model.md`](../specs/data-model.md).
 
@@ -161,19 +160,25 @@ Esquemas completos (SQL + `localStorage`) em [`specs/data-model.md`](../specs/da
 
 ---
 
-## 7. Próxima Fase — Renderização Condicional de Mídia (não implementada)
+## 7. Renderização Condicional de Mídia (Gate 5) — implementado 2026-08-27
 
-Requisito de conformidade **Gate 5** da Constituição, adiado por decisão de escopo
-(2026-08-26). Especificação pronta para execução:
+- **FR-F021**: `src/services/db.ts` → `getAllQuestions()` seleciona
+  `possui_imagem, descricao_imagem, imagem_url` e faz join com
+  `textos_de_apoio (id, titulo, conteudo)`; `DBQuestao` reflete esses campos.
+- **FR-F022**: Quando a questão tem texto de apoio, `SupportTextPanel`
+  (`src/components/SupportTextPanel.tsx`) renderiza o texto num painel recolhível
+  **acima do enunciado**, com fundo neutro (`bg-slate-50`, `rounded-2xl`).
+- **FR-F023**: Quando `possui_imagem` e há `imagem_url`, a figura é exibida
+  (`<img className="max-w-full rounded-xl">`) logo abaixo do enunciado. Sem
+  `imagem_url` mas com `descricao_imagem`, exibe aviso textual âmbar.
+- **FR-F024**: `rightchoice_active_session.questoes_selecionadas` carrega os novos
+  campos automaticamente (guarda o retorno de `getAllQuestions`).
+- **FR-F025**: As alternativas exibem o badge circular A–E derivado da posição
+  (`OptionButton` prop `index`) — padronização única (o extrator remove a letra do
+  texto).
+- **FR-F026**: Cobertura Jest/RTL: `SupportTextPanel` (mostrar/recolher) e badge
+  A–E em `src/__tests__/simulado.test.tsx`.
 
-- **NF-01**: `src/services/db.ts` DEVE selecionar `texto_apoio_id`,
-  `possui_imagem`, `descricao_imagem` e fazer join com `textos_de_apoio`.
-- **NF-02**: Quando `texto_apoio_id` estiver presente, um componente
-  `SupportTextPanel` DEVE renderizar o texto de apoio num painel/aba recolhível
-  acima do enunciado.
-- **NF-03**: Quando `possui_imagem` for verdadeiro, exibir `descricao_imagem` como
-  aviso textual destacado ("Esta questão possui imagem: …"). Sem hospedagem de
-  arquivos de imagem nesta fase.
-- **NF-04**: O shape salvo em `rightchoice_active_session.questoes_selecionadas`
-  DEVE incluir os novos campos.
-- **NF-05**: Testes RTL para as três condições (com texto, com imagem, sem mídia).
+Origem dos dados: pipeline ETL (`scripts/extractors/parse_exam.py` com visão) +
+`seed_supabase.py` (upload ao bucket `question-images`). Ver
+[`specs/data-model.md`](../specs/data-model.md).

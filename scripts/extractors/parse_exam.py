@@ -1,151 +1,381 @@
-import os
-import json
-import argparse
-import pdfplumber
-from google import genai
-from google.genai import types
-from pydantic import BaseModel, Field
-from typing import List, Optional
-from dotenv import load_dotenv, find_dotenv  # <-- Adicionamos find_dotenv aqui
+"""Pipeline ETL: PDF de prova -> JSON estruturado.
 
-# 1. Busca especificamente pelo .env.local na raiz do projeto
+Uso:
+    python scripts/extractors/parse_exam.py --input prova.pdf --output out.json \
+        [--provider {gemini,claude}] [--banca ...] [--orgao ...] [--ano 2018]
+
+O provider padrão é Gemini (env EXTRACTOR_PROVIDER ou --provider trocam para Claude).
+As imagens das páginas são enviadas ao modelo (visão), então questões que dependem
+de figuras/diagramas são marcadas com possui_imagem=true e têm o PNG da página
+salvo ao lado do JSON de saída.
+"""
+
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+from typing import List, Optional
+
+# Console do Windows (cp1252) quebra em emojis/acentos; força UTF-8 na saída.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):  # pragma: no cover
+        pass
+
+import pdfplumber
+from pydantic import BaseModel, ConfigDict, Field
+from dotenv import load_dotenv, find_dotenv
+
+try:  # roda como script (dir no sys.path) ou como pacote (scripts.extractors.*)
+    from llm_providers import LLMProvider, get_provider
+except ModuleNotFoundError:  # pragma: no cover - depende do modo de import
+    from scripts.extractors.llm_providers import LLMProvider, get_provider
+
 load_dotenv(find_dotenv(".env.local"))
 
-# 2. Busca a chave (ajuste o nome se lá no .env.local estiver diferente)
-api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
-if not api_key:
-    raise ValueError(
-        "❌ Chave de API não encontrada! \n"
-        "Verifique se o nome da variável no .env.local está correto."
-    )
-
-# 3. Inicializa o novo cliente do SDK
-client = genai.Client(api_key=api_key)
+# Limite de caracteres para tentar extrair a prova inteira numa única chamada.
+SINGLE_CALL_CHAR_LIMIT = 250_000
+PAGES_PER_CHUNK = 6
+CHUNK_OVERLAP_PAGES = 1
+RENDER_DPI = 150
 
 # ==========================================
-# DEFINIÇÃO DO SCHEMA (PYDANTIC)
+# SCHEMA (PYDANTIC)
 # ==========================================
 class Option(BaseModel):
     texto: str
     is_correta: bool
 
+
 class TextoAssociado(BaseModel):
-    id: str = Field(..., description="Um ID único gerado para este texto, ex: 'texto_01'")
+    id: str = Field(..., description="ID único do texto, ex.: 'texto_01'")
     titulo: Optional[str] = Field(None, description="Título do texto, se houver")
-    conteudo: str = Field(..., description="O conteúdo completo do texto de apoio")
+    conteudo: str = Field(..., description="Conteúdo completo do texto de apoio")
+
 
 class Question(BaseModel):
-    numero: int = Field(..., description="O número da questão na prova")
+    numero: int = Field(..., description="Número da questão na prova")
     enunciado: str
     disciplina: str
-    texto_associado_id: Optional[str] = Field(None, description="ID do texto associado, se houver")
-    possui_imagem: bool = Field(False, description="Marque true se a questão depender de uma imagem/diagrama visível na página")
-    descricao_imagem: Optional[str] = Field(None, description="Se possui_imagem for true, descreva a imagem brevemente")
+    texto_associado_id: Optional[str] = Field(
+        None, description="ID do texto de apoio associado, se houver"
+    )
+    possui_imagem: bool = Field(
+        False,
+        description="true se a questão depende de uma imagem/diagrama/gráfico para ser respondida",
+    )
+    descricao_imagem: Optional[str] = Field(
+        None, description="Se possui_imagem, descreva a figura em detalhe"
+    )
+    pagina_imagem: Optional[int] = Field(
+        None, description="Se possui_imagem, o número (1-indexado) da página onde a figura aparece"
+    )
+    imagem_arquivo: Optional[str] = Field(
+        None, description="Preenchido pelo pipeline: caminho local do PNG da página"
+    )
     opcoes: List[Option]
 
+
+class ConcursoExtraido(BaseModel):
+    banca: Optional[str] = Field(None, description="Banca organizadora, ex.: CESGRANRIO")
+    orgao: Optional[str] = Field(None, description="Órgão, ex.: PETROBRAS ou TRANSPETRO")
+    ano: Optional[int] = Field(None, description="Ano de aplicação da prova")
+
+
 class ChunkExtraction(BaseModel):
+    concurso: Optional[ConcursoExtraido] = Field(
+        None, description="Metadados do concurso lidos da capa/cabeçalho"
+    )
     textos_de_apoio: List[TextoAssociado] = Field(default_factory=list)
     questoes: List[Question] = Field(default_factory=list)
+
 
 class Concurso(BaseModel):
     banca: str
     orgao: str
     ano: int
 
+
 class ExportSchema(BaseModel):
     concurso: Concurso
     textos_de_apoio: List[TextoAssociado] = Field(default_factory=list)
     questoes: List[Question] = Field(default_factory=list)
 
+
 # ==========================================
-# FUNÇÕES DO PIPELINE ETL
+# HELPERS DETERMINÍSTICOS
 # ==========================================
-def extract_chunks_from_pdf(pdf_path: str, pages_per_chunk: int = 2) -> List[str]:
-    chunks = []
-    current_chunk = ""
-    
-    with pdfplumber.open(pdf_path) as pdf:
-        for i, page in enumerate(pdf.pages):
-            text = page.extract_text()
-            if text:
-                current_chunk += text + "\n\n"
-            
-            if (i + 1) % pages_per_chunk == 0 or (i + 1) == len(pdf.pages):
-                chunks.append(current_chunk)
-                current_chunk = ""
-                
+# '(A) ', '(A)texto', 'A) ', 'A. ', 'a - ' — mas NÃO 'a-5' (math sem espaço).
+_OPTION_LETTER_RE = re.compile(r"^\s*(?:\(\s*[A-Ea-e]\s*\)\s*|[A-Ea-e]\s*[\).\-–:]\s+)")
+
+
+def sanitize_option_text(texto: str) -> str:
+    """Remove o marcador de letra do início da alternativa: '(A) ', 'A) ', 'a. ' ..."""
+    cleaned = _OPTION_LETTER_RE.sub("", texto or "", count=1)
+    return cleaned.strip()
+
+
+def guess_year_from_filename(pdf_path: str) -> Optional[int]:
+    """Extrai um ano plausível do nome do arquivo (ex.: '2014_PROVA17...' -> 2014)."""
+    matches = re.findall(r"(?:19|20)\d{2}", Path(pdf_path).stem)
+    return int(matches[0]) if matches else None
+
+
+def normalize_text_key(conteudo: str) -> str:
+    return re.sub(r"\s+", " ", (conteudo or "")).strip().lower()[:400]
+
+
+def dedupe_textos(textos: List[TextoAssociado]) -> List[TextoAssociado]:
+    seen: dict[str, TextoAssociado] = {}
+    for texto in textos:
+        key = normalize_text_key(texto.conteudo)
+        if key and key not in seen:
+            seen[key] = texto
+    return list(seen.values())
+
+
+def resolve_concurso(
+    llm_concurso: Optional[ConcursoExtraido],
+    pdf_path: str,
+    cli_banca: Optional[str],
+    cli_orgao: Optional[str],
+    cli_ano: Optional[int],
+) -> Concurso:
+    """Precedência: CLI > extração do LLM > nome do arquivo (só ano) > erro."""
+    llm = llm_concurso or ConcursoExtraido()
+
+    banca = cli_banca or llm.banca or "CESGRANRIO"
+    orgao = cli_orgao or llm.orgao
+    ano = cli_ano or llm.ano or guess_year_from_filename(pdf_path)
+
+    faltando = [nome for nome, val in (("--orgao", orgao), ("--ano", ano)) if not val]
+    if faltando:
+        raise ValueError(
+            "Não foi possível determinar "
+            + " e ".join(faltando)
+            + ". O modelo não achou na capa e não veio pela CLI. "
+            "Rode novamente informando, ex.: --orgao PETROBRAS --ano 2018."
+        )
+
+    return Concurso(banca=str(banca).upper(), orgao=str(orgao).upper(), ano=int(ano))
+
+
+# ==========================================
+# LEITURA DO PDF (texto + imagem de página)
+# ==========================================
+class PageContent(BaseModel):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    numero: int
+    texto: str
+    png: bytes
+
+
+def render_pdf(pdf_path: str) -> List[PageContent]:
+    """Texto via pdfplumber (melhor p/ texto) + PNG da página via PyMuPDF (visão)."""
+    import pymupdf  # import tardio para os testes não exigirem a dependência
+
+    pages: List[PageContent] = []
+    doc = pymupdf.open(pdf_path)
+    try:
+        with pdfplumber.open(pdf_path) as pdf:
+            for i, page in enumerate(pdf.pages):
+                texto = page.extract_text() or ""
+                pix = doc.load_page(i).get_pixmap(dpi=RENDER_DPI)
+                pages.append(PageContent(numero=i + 1, texto=texto, png=pix.tobytes("png")))
+    finally:
+        doc.close()
+    return pages
+
+
+def build_chunks(pages: List[PageContent]) -> List[List[PageContent]]:
+    total_chars = sum(len(p.texto) for p in pages)
+    if total_chars <= SINGLE_CALL_CHAR_LIMIT:
+        return [pages]
+
+    chunks: List[List[PageContent]] = []
+    step = PAGES_PER_CHUNK - CHUNK_OVERLAP_PAGES
+    for start in range(0, len(pages), step):
+        chunk = pages[start : start + PAGES_PER_CHUNK]
+        if chunk:
+            chunks.append(chunk)
+        if start + PAGES_PER_CHUNK >= len(pages):
+            break
     return chunks
 
-def process_chunk_with_llm(raw_text: str) -> ChunkExtraction:
-    prompt = f"""
-    Você é um extrator de dados de concursos. 
-    Abaixo está um TRECHO (algumas páginas) de uma prova. 
-    
-    Sua missão é extrair ABSOLUTAMENTE TODAS as questões e textos de apoio presentes neste trecho.
-    NÃO IGNORE NENHUMA QUESTÃO. SE HOUVER 5 QUESTÕES NO TEXTO, O JSON DEVE TER 5 QUESTÕES.
-    
-    TEXTO DO TRECHO:
-    {raw_text}
-    """
-    
-    # Sintaxe atualizada para o novo SDK (google-genai)
-    response = client.models.generate_content(
-        model='gemini-3.6-flash',
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=ChunkExtraction,
-            temperature=0.0, 
-        ),
+
+PROMPT_TEMPLATE = """Você é um extrator de dados de provas de concurso (banca Cesgranrio).
+Você recebe o TEXTO extraído de {n_paginas} página(s) da prova e as IMAGENS dessas
+mesmas páginas.
+
+Extraia ABSOLUTAMENTE TODAS as questões e textos de apoio deste trecho. Se houver
+10 questões, o JSON deve ter 10 questões. Não invente questões que não existem.
+
+Regras:
+1. Alternativas: NÃO inclua a letra (A, B, C, D, E) no campo `texto` da alternativa.
+   Ex.: para "(C) etimologia" o texto correto é "etimologia".
+2. Marque `is_correta: true` apenas quando o gabarito estiver visível no material;
+   caso contrário deixe todas como false.
+3. Textos de apoio: capture o conteúdo COMPLETO (sem cortar) e dê a cada um um
+   `id` curto ("texto_01", "texto_02"...). Ligue cada questão ao seu texto via
+   `texto_associado_id`.
+4. Imagens: se — e somente se — a questão depende de uma figura, diagrama, gráfico,
+   circuito ou tabela-imagem para ser respondida, defina `possui_imagem: true`,
+   descreva a figura em `descricao_imagem` e informe em `pagina_imagem` o número
+   da página (1-indexado dentro DESTE trecho é {primeira_pagina}..{ultima_pagina}).
+   Logotipos e cabeçalhos NÃO contam como imagem de questão.
+5. `disciplina`: use o nome exato da seção da prova (ex.: "Língua Portuguesa",
+   "Língua Inglesa", "Circuitos elétricos", "Instrumentação industrial").
+6. `concurso`: se a capa/cabeçalho indicar banca, órgão (Petrobras/Transpetro) e
+   ano, preencha; senão deixe nulo.
+
+TEXTO DO TRECHO:
+{texto}
+"""
+
+
+def build_prompt(chunk: List[PageContent]) -> str:
+    return PROMPT_TEMPLATE.format(
+        n_paginas=len(chunk),
+        primeira_pagina=chunk[0].numero,
+        ultima_pagina=chunk[-1].numero,
+        texto="\n\n".join(f"[Página {p.numero}]\n{p.texto}" for p in chunk),
     )
-    
-    raw_json_dict = json.loads(response.text)
-    return ChunkExtraction(**raw_json_dict)
+
 
 # ==========================================
 # ORQUESTRAÇÃO
 # ==========================================
-def parse_exam(pdf_path: str) -> ExportSchema:
-    print(f"Lendo PDF: {pdf_path} e dividindo em lotes...")
-    chunks = extract_chunks_from_pdf(pdf_path, pages_per_chunk=2)
-    print(f"O PDF foi dividido em {len(chunks)} lotes.")
-    
-    concurso_info = Concurso(banca="CESGRANRIO", orgao="TRANSPETRO", ano=2018)
-    
-    todas_questoes = []
-    todos_textos = []
-    
-    for i, chunk in enumerate(chunks):
-        print(f"Processando lote {i + 1} de {len(chunks)}...")
-        try:
-            chunk_data = process_chunk_with_llm(chunk)
-            todas_questoes.extend(chunk_data.questoes)
-            todos_textos.extend(chunk_data.textos_de_apoio)
-            print(f" -> Lote {i + 1} extraído: {len(chunk_data.questoes)} questões encontradas.")
-        except Exception as e:
-            print(f" -> Erro ao processar o lote {i + 1}: {e}")
-            
-    final_data = ExportSchema(
-        concurso=concurso_info,
-        textos_de_apoio=todos_textos,
-        questoes=todas_questoes
-    )
-    
-    return final_data
+def _extract_with_retry(
+    provider: LLMProvider, prompt: str, images: List[bytes], tentativas: int = 3
+) -> ChunkExtraction:
+    import time
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--input", required=True, help="Caminho do arquivo PDF de entrada")
-    parser.add_argument("--output", required=True, help="Caminho do arquivo JSON de saída")
+    ultimo_erro: Optional[Exception] = None
+    for tentativa in range(1, tentativas + 1):
+        try:
+            return provider.extract(prompt, images, ChunkExtraction)
+        except Exception as exc:  # noqa: BLE001
+            ultimo_erro = exc
+            if tentativa < tentativas:
+                espera = 5 * tentativa
+                print(f"    tentativa {tentativa} falhou ({exc}); repetindo em {espera}s...")
+                time.sleep(espera)
+    assert ultimo_erro is not None
+    raise ultimo_erro
+
+
+def parse_exam(
+    pdf_path: str,
+    provider: Optional[LLMProvider] = None,
+    banca: Optional[str] = None,
+    orgao: Optional[str] = None,
+    ano: Optional[int] = None,
+    output_path: Optional[str] = None,
+) -> ExportSchema:
+    provider = provider or get_provider()
+    print(f"Provider: {provider.name} ({provider.model})")
+
+    pages = render_pdf(pdf_path)
+    chunks = build_chunks(pages)
+    print(f"{len(pages)} páginas -> {len(chunks)} chamada(s) ao modelo.")
+
+    todas_questoes: List[Question] = []
+    todos_textos: List[TextoAssociado] = []
+    llm_concurso: Optional[ConcursoExtraido] = None
+    falhas = 0
+
+    for i, chunk in enumerate(chunks):
+        print(f"Processando trecho {i + 1}/{len(chunks)} (páginas {chunk[0].numero}-{chunk[-1].numero})...")
+        try:
+            data = _extract_with_retry(provider, build_prompt(chunk), [p.png for p in chunk])
+        except Exception as exc:  # noqa: BLE001 - queremos continuar os demais trechos
+            print(f" -> Erro no trecho {i + 1}: {exc}")
+            falhas += 1
+            continue
+
+        for q in data.questoes:
+            q.opcoes = [
+                Option(texto=sanitize_option_text(o.texto), is_correta=o.is_correta)
+                for o in q.opcoes
+            ]
+        todas_questoes.extend(data.questoes)
+        todos_textos.extend(data.textos_de_apoio)
+        if data.concurso and llm_concurso is None:
+            llm_concurso = data.concurso
+        print(f" -> {len(data.questoes)} questões, {len(data.textos_de_apoio)} textos de apoio.")
+
+    if falhas == len(chunks):
+        raise RuntimeError(
+            f"Todas as {len(chunks)} chamada(s) ao provider '{provider.name}' falharam. "
+            "Nada foi extraído — verifique a API key / disponibilidade do modelo e tente de novo."
+        )
+
+    concurso = resolve_concurso(llm_concurso, pdf_path, banca, orgao, ano)
+    export = ExportSchema(
+        concurso=concurso,
+        textos_de_apoio=dedupe_textos(todos_textos),
+        questoes=todas_questoes,
+    )
+    save_question_images(export, pdf_path, pages, output_path)
+    return export
+
+
+def save_question_images(
+    export: ExportSchema, pdf_path: str, pages: List[PageContent], output_path: Optional[str] = None
+) -> None:
+    """Salva o PNG da página para cada questão com possui_imagem=true."""
+    base_dir = Path(output_path).parent if output_path else Path(pdf_path).parent
+    assets_dir = base_dir / f"{Path(pdf_path).stem}_assets"
+    by_number = {p.numero: p for p in pages}
+
+    created = 0
+    for q in export.questoes:
+        if not q.possui_imagem:
+            continue
+        page = by_number.get(q.pagina_imagem or 0)
+        if page is None:
+            print(f" ⚠️ Questão {q.numero}: possui_imagem mas página {q.pagina_imagem} inválida.")
+            continue
+        assets_dir.mkdir(parents=True, exist_ok=True)
+        fname = assets_dir / f"q{q.numero}_p{page.numero}.png"
+        fname.write_bytes(page.png)
+        q.imagem_arquivo = str(fname)
+        created += 1
+    if created:
+        print(f"🖼️  {created} imagem(ns) de questão salva(s) em {assets_dir}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Extrai questões de um PDF de prova para JSON.")
+    parser.add_argument("--input", required=True, help="Caminho do PDF de entrada")
+    parser.add_argument("--output", required=True, help="Caminho do JSON de saída")
+    parser.add_argument("--provider", choices=["gemini", "claude"], default=None,
+                        help="IA a usar (padrão: env EXTRACTOR_PROVIDER ou 'gemini')")
+    parser.add_argument("--banca", default=None, help="Sobrescreve a banca")
+    parser.add_argument("--orgao", default=None, help="Sobrescreve o órgão (PETROBRAS/TRANSPETRO)")
+    parser.add_argument("--ano", type=int, default=None, help="Sobrescreve o ano")
     args = parser.parse_args()
-    
-    parsed_data = parse_exam(args.input)
-    
-    with open(args.output, "w", encoding="utf-8") as f:
-        json.dump(parsed_data.model_dump(), f, indent=2, ensure_ascii=False)
-        
-    print(f"\nExtração concluída com sucesso! Total de {len(parsed_data.questoes)} questões estruturadas.")
+
+    provider = get_provider(args.provider)
+    parsed = parse_exam(
+        args.input, provider, args.banca, args.orgao, args.ano, output_path=args.output
+    )
+
+    out_path = Path(args.output)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(parsed.model_dump(), f, indent=2, ensure_ascii=False)
+
+    print(
+        f"\n✅ Extração concluída: {parsed.concurso.orgao} {parsed.concurso.ano} — "
+        f"{len(parsed.questoes)} questões, {len(parsed.textos_de_apoio)} textos de apoio."
+    )
     print(f"Salvo em {args.output}")
+
 
 if __name__ == "__main__":
     main()

@@ -11,3 +11,8 @@ venv/
 *.egg-info/
 .pytest_cache/
 coverage/
+tsconfig.tsbuildinfo
+
+# Saídas do pipeline ETL
+/out/
+*_assets/

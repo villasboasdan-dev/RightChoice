@@ -1,17 +1,93 @@
 import pytest
 from unittest.mock import patch
-from scripts.extractors.parse_exam import parse_exam, ExportSchema, Question, Option, ChunkExtraction
 
-# Usamos o @patch para interceptar as funções e substituí-las por "dublês" durante o teste
-@patch('scripts.extractors.parse_exam.extract_chunks_from_pdf')
-@patch('scripts.extractors.parse_exam.process_chunk_with_llm')
-def test_parse_exam_schema(mock_process, mock_extract):
-    
-    # 1. Simulamos que o pdfplumber abriu um PDF e gerou 1 lote de texto
-    mock_extract.return_value = ["Texto bruto simulado do PDF da página 1 e 2..."]
-    
-    # 2. Simulamos que o Gemini leu o lote e retornou o Pydantic certinho
-    mock_process.return_value = ChunkExtraction(
+from scripts.extractors.parse_exam import (
+    parse_exam,
+    render_pdf,
+    sanitize_option_text,
+    guess_year_from_filename,
+    PageContent,
+    ExportSchema,
+    ChunkExtraction,
+    ConcursoExtraido,
+    Question,
+    Option,
+)
+from scripts.extractors.llm_providers import get_provider
+
+
+# --------------------------------------------------------------------------
+# Helpers deterministas
+# --------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("(A) etimologia e história pessoal.", "etimologia e história pessoal."),
+        ("(C)mutabilidade", "mutabilidade"),
+        ("B) foo bar", "foo bar"),
+        ("d. resposta", "resposta"),
+        ("E - o campo", "o campo"),
+        ("P = C_F * q", "P = C_F * q"),          # fórmula: não mexe
+        ("a-5 não é letra", "a-5 não é letra"),  # sem espaço após: não mexe
+    ],
+)
+def test_sanitize_option_text(raw, expected):
+    assert sanitize_option_text(raw) == expected
+
+
+@pytest.mark.parametrize(
+    "name,expected",
+    [
+        ("2014_PROVA17_PROFISSIONAL.pdf", 2014),
+        ("2018_PROVA21_ENGENHEIRO_JUNIOR_AUTOMACAO.pdf", 2018),
+        ("2021_658_PETROBRAS.pdf", 2021),
+        ("prova_sem_ano.pdf", None),
+    ],
+)
+def test_guess_year_from_filename(name, expected):
+    assert guess_year_from_filename(f"questions_base/{name}") == expected
+
+
+# --------------------------------------------------------------------------
+# Fábrica de providers
+# --------------------------------------------------------------------------
+def test_get_provider_unknown():
+    with pytest.raises(ValueError):
+        get_provider("openai")
+
+
+def test_get_provider_missing_key(monkeypatch):
+    for var in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "EXTRACTOR_PROVIDER"):
+        monkeypatch.delenv(var, raising=False)
+    with pytest.raises(RuntimeError):
+        get_provider("gemini")
+
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    with pytest.raises(RuntimeError):
+        get_provider("claude")
+
+
+# --------------------------------------------------------------------------
+# Orquestração
+# --------------------------------------------------------------------------
+class FakeProvider:
+    name = "fake"
+    model = "fake-1"
+
+    def __init__(self, payload: ChunkExtraction):
+        self._payload = payload
+
+    def extract(self, prompt, page_images, schema):
+        return self._payload
+
+
+def _fake_pages():
+    return [PageContent(numero=1, texto="Questão 1 ...", png=b"\x89PNG")]
+
+
+def _payload_com_concurso():
+    return ChunkExtraction(
+        concurso=ConcursoExtraido(banca="CESGRANRIO", orgao="PETROBRAS", ano=2018),
         textos_de_apoio=[],
         questoes=[
             Question(
@@ -20,19 +96,42 @@ def test_parse_exam_schema(mock_process, mock_extract):
                 disciplina="Geografia",
                 possui_imagem=False,
                 opcoes=[
-                    Option(texto="Brasília", is_correta=False),
-                    Option(texto="Rio de Janeiro", is_correta=False)
-                ]
+                    Option(texto="(A) Brasília", is_correta=True),
+                    Option(texto="(B) Rio de Janeiro", is_correta=False),
+                ],
             )
-        ]
+        ],
     )
-    
-    # 3. Rodamos a NOSSA função (que agora vai usar os dublês em vez de ler arquivo/API)
-    result = parse_exam("qualquer_arquivo_inventado.pdf")
-    
-    # 4. Asserts: Verificamos se a orquestração juntou os dados no ExportSchema final
+
+
+@patch("scripts.extractors.parse_exam.render_pdf")
+def test_parse_exam_usa_concurso_extraido(mock_render):
+    mock_render.return_value = _fake_pages()
+    result = parse_exam("2018_PROVA21.pdf", provider=FakeProvider(_payload_com_concurso()))
+
     assert isinstance(result, ExportSchema)
+    assert result.concurso.orgao == "PETROBRAS"
+    assert result.concurso.ano == 2018
+    # letras removidas das alternativas
+    assert [o.texto for o in result.questoes[0].opcoes] == ["Brasília", "Rio de Janeiro"]
+
+
+@patch("scripts.extractors.parse_exam.render_pdf")
+def test_parse_exam_cli_sobrescreve(mock_render):
+    mock_render.return_value = _fake_pages()
+    result = parse_exam(
+        "2018_PROVA21.pdf",
+        provider=FakeProvider(_payload_com_concurso()),
+        orgao="TRANSPETRO",
+        ano=2014,
+    )
     assert result.concurso.orgao == "TRANSPETRO"
-    assert len(result.questoes) == 1
-    assert result.questoes[0].enunciado == "Qual a capital do Brasil?"
-    assert len(result.questoes[0].opcoes) == 2
+    assert result.concurso.ano == 2014
+
+
+@patch("scripts.extractors.parse_exam.render_pdf")
+def test_parse_exam_sem_metadados_falha(mock_render):
+    mock_render.return_value = _fake_pages()
+    payload = ChunkExtraction(concurso=None, questoes=[])
+    with pytest.raises(ValueError):
+        parse_exam("prova.pdf", provider=FakeProvider(payload))

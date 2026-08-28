@@ -65,17 +65,29 @@ Legenda: `[X]` concluída nesta rodada (2026-08-26) · `[ ]` pendente (Próxima 
   reais.
 - [X] **T604** Criar `specs_frontend/quickstart.md`.
 
-## Fase 7 — Próxima Fase: Renderização Condicional de Mídia (Gate 5 completo)
+## Fase 7 — Renderização Condicional de Mídia (Gate 5 completo) — 2026-08-27
 
-- [ ] **T701** `src/services/db.ts`: selecionar `texto_apoio_id`, `possui_imagem`,
-  `descricao_imagem` e join com `textos_de_apoio`.
-- [ ] **T702** Criar `src/components/SupportTextPanel.tsx` (painel/aba recolhível)
-  + suíte de testes RTL.
-- [ ] **T703** Em `active.tsx`: renderizar `SupportTextPanel` quando houver
-  `texto_apoio_id`; exibir `descricao_imagem` como aviso quando `possui_imagem`.
-- [ ] **T704** Incluir os novos campos no shape salvo em
-  `rightchoice_active_session.questoes_selecionadas`.
-- [ ] **T705** Testes RTL para as 3 condições (com texto / com imagem / sem mídia).
+- [X] **T701** `src/services/db.ts`: seleciona `possui_imagem`, `descricao_imagem`,
+  `imagem_url` + join `textos_de_apoio (id, titulo, conteudo)`; `DBQuestao` atualizado.
+- [X] **T702** `src/components/SupportTextPanel.tsx` (painel recolhível) + teste RTL.
+- [X] **T703** `active.tsx`: `SupportTextPanel` acima do enunciado; `<img>` da
+  figura abaixo (fallback: aviso âmbar com `descricao_imagem`).
+- [X] **T704** Shape do `active_session` carrega os campos automaticamente
+  (guarda o retorno de `getAllQuestions`).
+- [X] **T705** `OptionButton` badge A–E (prop `index`) + testes de badge e painel.
+
+## Fase 8 — Pipeline ETL (fora do frontend, habilita a Fase 7)
+
+- [X] **T801** `scripts/extractors/llm_providers.py`: abstração Gemini/Claude
+  (`--provider`, env `EXTRACTOR_PROVIDER`, Claude = `claude-sonnet-5`).
+- [X] **T802** `parse_exam.py`: render de página (PyMuPDF) enviado ao modelo com
+  visão; `possui_imagem`/`pagina_imagem`/`descricao_imagem`; PNG salvo em
+  `<stem>_assets/`.
+- [X] **T803** `parse_exam.py`: `sanitize_option_text` remove letra A–E; concurso
+  resolvido por CLI > LLM > nome do arquivo (corrige o hardcode TRANSPETRO 2018).
+- [X] **T804** `supabase/migrations/20260827120000_media_and_support_texts.sql`.
+- [X] **T805** `seed_supabase.py`: upload de imagens ao bucket `question-images`.
+- [X] **T806** `scripts/tests/test_parser.py` reescrito (mocks, sem API real).
 
 ---
 

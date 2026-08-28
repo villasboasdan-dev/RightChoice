@@ -18,12 +18,22 @@ export interface DBOpcao {
   is_correta: boolean;
 }
 
+export interface DBTextoApoio {
+  id: string;
+  titulo: string | null;
+  conteudo: string;
+}
+
 export interface DBQuestao {
   id: string;
   enunciado: string;
   disciplina: string;
   concursos: DBConcurso;
   opcoes: DBOpcao[];
+  possui_imagem?: boolean;
+  descricao_imagem?: string | null;
+  imagem_url?: string | null;
+  textos_de_apoio?: DBTextoApoio | null;
 }
 
 /**
@@ -38,8 +48,12 @@ export async function getQuestionsByDisciplines(disciplines: string[]): Promise<
       id,
       enunciado,
       disciplina,
+      possui_imagem,
+      descricao_imagem,
+      imagem_url,
       concursos (id, banca, orgao, ano),
-      opcoes (id, texto, is_correta)
+      opcoes (id, texto, is_correta),
+      textos_de_apoio (id, titulo, conteudo)
     `)
     .in('disciplina', disciplines);
 
@@ -61,8 +75,12 @@ export async function getAllQuestions(): Promise<DBQuestao[]> {
       id,
       enunciado,
       disciplina,
+      possui_imagem,
+      descricao_imagem,
+      imagem_url,
       concursos (id, banca, orgao, ano),
-      opcoes (id, texto, is_correta)
+      opcoes (id, texto, is_correta),
+      textos_de_apoio (id, titulo, conteudo)
     `);
 
   if (error) {

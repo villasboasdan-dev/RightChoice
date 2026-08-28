@@ -5,3 +5,7 @@ requests==2.32.3
 flake8==7.1.0
 black==24.4.2
 supabase==2.7.2
+python-dotenv==1.2.3
+pymupdf==1.28.2
+google-genai==2.18.1
+anthropic==1.2.0

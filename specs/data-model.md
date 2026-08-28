@@ -33,8 +33,10 @@ CREATE TABLE questoes (
     texto_apoio_id UUID REFERENCES textos_de_apoio(id) ON DELETE SET NULL, -- nullable
     enunciado TEXT NOT NULL,
     disciplina VARCHAR(100) NOT NULL, -- e.g. 'Língua Portuguesa', 'Língua Inglesa', 'Circuitos elétricos'
+    numero INTEGER,                 -- question number in the source exam
     possui_imagem BOOLEAN NOT NULL DEFAULT false,
-    descricao_imagem TEXT,          -- textual description when possui_imagem = true (no image file hosted)
+    descricao_imagem TEXT,          -- LLM description of the figure (fallback when no file)
+    imagem_url TEXT,                -- public URL in Storage bucket 'question-images'
     created_at TIMESTAMPTZ DEFAULT now()
 );
 
@@ -53,10 +55,13 @@ CREATE INDEX idx_questoes_texto_apoio ON questoes(texto_apoio_id);
 ```
 
 > **Frontend read shape** (`src/services/db.ts` → `DBQuestao`): `getAllQuestions()`
-> seleciona `id, enunciado, disciplina` + join de `concursos (id, banca, orgao, ano)`
-> e `opcoes (id, texto, is_correta)`. Os campos `texto_apoio_id`, `possui_imagem`,
-> `descricao_imagem` e o join com `textos_de_apoio` entram na Próxima Fase
-> (ver `specs_frontend/spec_frontend.md` §7).
+> seleciona `id, enunciado, disciplina, possui_imagem, descricao_imagem, imagem_url`
+> + join de `concursos (id, banca, orgao, ano)`, `opcoes (id, texto, is_correta)` e
+> `textos_de_apoio (id, titulo, conteudo)`.
+>
+> **Storage**: bucket público `question-images` (criado pela migration
+> `20260827120000_media_and_support_texts.sql`); o `seed_supabase.py` sobe o PNG da
+> página em `<concurso_id>/q<numero>.png` e grava a URL pública em `questoes.imagem_url`.
 
 ---
 

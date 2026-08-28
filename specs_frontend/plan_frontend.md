@@ -59,7 +59,7 @@ na página `active.tsx` (não há store global — as preferências são lidas d
 | 2 — Standardized Mobile PWA Layout | ❌ Header sem `✕` e sem Score; barra de progresso usava `currentIdx` (nunca chegava a 100%) | ✅ Header reestruturado (`✕` + Score central + cronômetro); barra passa a refletir `respondidas/total` |
 | 3 — Tactile 3D Micro-interactions | ❌ `border-2` + `active:scale-[0.99]` | ✅ `OptionButton` reescrito: `border-b-[6px]` + `active:translate-y-1 active:border-b-[2px]` |
 | 4 — State Locking & Double-Action Protection | ❌ Sem trava; `onClick` sobrescrevia a resposta livremente | ✅ Debounce ~400 ms (`isLocking` + `useRef` de timeout em `active.tsx`; prop `locked` em `OptionButton`). Decisão 2026-08-26: sem bloqueio permanente da questão |
-| 5 — Conditional Media & Accessibility | ❌ Mídia não renderizada; `simulado.test.tsx` era stub | ⚠️ Parcial: testes RTL reais de `OptionButton`/`Timer` adicionados; **renderização condicional de mídia especificada como Próxima Fase** (`spec_frontend.md` §7) |
+| 5 — Conditional Media & Accessibility | ❌ Mídia não renderizada; `simulado.test.tsx` era stub | ✅ `SupportTextPanel` + `<img>` da figura em `active.tsx`; `db.ts` traz `textos_de_apoio`/`imagem_url`; badge A–E em `OptionButton`; testes RTL de `OptionButton`/`Timer`/`SupportTextPanel`. Dados via pipeline ETL com visão (`spec_frontend.md` §7) |
 
 Cronômetro triplo (FR-003 / FR-F010): faltava "Tempo Total Decorrido" → adicionado
 em `Timer.tsx`.

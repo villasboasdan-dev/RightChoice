@@ -8,7 +8,7 @@ A mobile-first, installable Web PWA built on Next.js, Tailwind CSS, and Supabase
 * **Storage**: 
   * Remote Questions DB: Supabase (PostgreSQL) - Read-only for the client application.
   * Local State: Browser `localStorage` - Holds active session state, user preferences, and historical session logs to ensure offline resilience and reduce database writes.
-* **ETL Pipeline**: Python 3.11 scripts using `pdfplumber` and Regex to extract questions from raw PDF exams and load them directly into Supabase.
+* **ETL Pipeline**: Python scripts. `pdfplumber` + PyMuPDF render each exam page (text + image); a vision LLM (**Gemini or Claude**, selectable) extracts the structured questions, support texts and figures; `seed_supabase.py` loads rows into Supabase and uploads question images to Storage.
 
 ## Features
 
@@ -44,13 +44,26 @@ A mobile-first, installable Web PWA built on Next.js, Tailwind CSS, and Supabase
    source .venv/bin/activate
    pip install -r requirements.txt
    ```
-2. Parse a PDF exam:
-   ```bash
-   python scripts/extractors/parse_exam.py --input path/to/exam.pdf --output output.json
+2. Add the extractor keys to `.env.local` (only the provider you use):
    ```
-3. Seed Supabase (Requires `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`):
+   GEMINI_API_KEY=...            # or GOOGLE_API_KEY
+   ANTHROPIC_API_KEY=...         # needed for --provider claude
+   # optional overrides: EXTRACTOR_PROVIDER, GEMINI_MODEL, ANTHROPIC_MODEL
+   ```
+3. Apply the DB migrations to Supabase (creates `textos_de_apoio`, the media
+   columns on `questoes`, and the public `question-images` Storage bucket):
+   run every file in `supabase/migrations/` via the Supabase SQL editor or CLI.
+4. Parse a PDF exam (default provider: Gemini):
    ```bash
-   python scripts/uploaders/seed_supabase.py --input output.json
+   python scripts/extractors/parse_exam.py --input questions_base/2018_PROVA21.pdf \
+       --output out/2018_prova21.json --provider claude
+   # metadata is read from the cover page + filename; override when needed:
+   #   --banca CESGRANRIO --orgao PETROBRAS --ano 2018
+   # question figures are saved next to the JSON in <stem>_assets/
+   ```
+5. Seed Supabase (uses `SUPABASE_SERVICE_ROLE_KEY`, falls back to the anon key):
+   ```bash
+   python scripts/uploaders/seed_supabase.py --input out/2018_prova21.json
    ```
 
 ## Testing

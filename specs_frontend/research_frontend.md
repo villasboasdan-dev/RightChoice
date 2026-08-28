@@ -11,7 +11,11 @@
 * **Área de Resolução:** O corpo principal utilizará flexbox vertical (`flex-col`) para apresentar o enunciado e as alternativas. O layout deve prever a acomodação de exatas 5 opções empilhadas simétricas, equidistantes e de mesma dimensão (padrão banca Cesgranrio).
 
 ## 3. Conexão com o Modelo de Dados e Integração
-* **Componentes Ricos:** O layout do cartão de questão adapta-se condicionalmente aos campos `possui_imagem` e `texto_apoio_id` do banco. **Fase atual**: o pipeline ETL entrega `descricao_imagem` (texto), não arquivos de imagem — portanto imagens são exibidas como aviso textual e os textos de apoio num painel recolhível. Hospedagem real de imagens (Supabase Storage) fica fora de escopo. Ver `spec_frontend.md` §7.
+* **Componentes Ricos:** O cartão de questão adapta-se aos campos `possui_imagem`,
+  `imagem_url` e `texto_apoio_id`. O pipeline ETL (`parse_exam.py`) usa modelos com
+  visão (Gemini ou Claude) para detectar figuras, renderiza a página do PDF e a
+  hospeda no Supabase Storage (`question-images`). O front mostra a imagem e os
+  textos de apoio num painel recolhível. `descricao_imagem` é fallback textual. §7.
 * **Segurança de Estado:** Como o aplicativo Front-End consome a chave pública (`anon`) do Supabase, o fluxo visual não tentará gravar as respostas no banco. Toda a pontuação gerada pelo feedback de cor será gerenciada e retida no estado da memória do dispositivo durante a sessão.
 
 ## 4. Viabilidade Técnica e Qualidade

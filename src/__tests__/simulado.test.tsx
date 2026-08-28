@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { OptionButton } from '../components/OptionButton';
 import { Timer } from '../components/Timer';
+import { SupportTextPanel } from '../components/SupportTextPanel';
 
 describe('OptionButton — micro-interações táteis (Constituição III / IV)', () => {
   it('renderiza com profundidade mecânica 3D (borda inferior espessa)', () => {
@@ -29,6 +30,13 @@ describe('OptionButton — micro-interações táteis (Constituição III / IV)'
     expect(btn).toHaveAttribute('aria-disabled', 'true');
   });
 
+  it('renderiza o badge A–E padronizado a partir do índice', () => {
+    render(<OptionButton texto="primeira" index={0} isSelected={false} onClick={() => {}} />);
+    render(<OptionButton texto="terceira" index={2} isSelected={false} onClick={() => {}} />);
+    expect(screen.getByRole('button', { name: /primeira/ })).toHaveTextContent('A');
+    expect(screen.getByRole('button', { name: /terceira/ })).toHaveTextContent('C');
+  });
+
   it('só revela cor de acerto/erro após seleção com feedback imediato', () => {
     const { rerender } = render(
       <OptionButton texto="Certa" isSelected={false} isCorrect showImmediateFeedback onClick={() => {}} />
@@ -41,6 +49,15 @@ describe('OptionButton — micro-interações táteis (Constituição III / IV)'
     );
     btn = screen.getByRole('button', { name: /Certa/ });
     expect(btn.className).toMatch(/emerald/);
+  });
+});
+
+describe('SupportTextPanel — texto de apoio (mídia condicional)', () => {
+  it('mostra o conteúdo e permite recolher', () => {
+    render(<SupportTextPanel titulo="A vida pública das palavras" conteudo="As palavras têm vida pública..." />);
+    expect(screen.getByText(/As palavras têm vida pública/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /A vida pública das palavras/ }));
+    expect(screen.queryByText(/As palavras têm vida pública/)).not.toBeInTheDocument();
   });
 });
 

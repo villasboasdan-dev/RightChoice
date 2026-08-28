@@ -3,6 +3,7 @@ import { useRouter } from 'next/router';
 import { storage, ActiveSession, UserPreferences } from '../../services/storage';
 import { Timer } from '../../components/Timer';
 import { OptionButton } from '../../components/OptionButton';
+import { SupportTextPanel } from '../../components/SupportTextPanel';
 import { WarningToast } from '../../components/WarningToast';
 import { getAllQuestions } from '../../services/db';
 import { generateSession, scaleDistribution, DistributionConfig } from '../../lib/balancer';
@@ -275,20 +276,43 @@ export default function ActiveSessionPage() {
           />
         </div>
 
-        <div className="flex justify-between items-center text-sm font-semibold mb-2 mt-2">
+        <div className="flex justify-between items-center text-sm font-semibold mb-1 mt-2">
           <span className="text-slate-500 font-extrabold text-xs tracking-wider uppercase">Questão {currentIdx + 1} de {totalQuestions}</span>
           <span className="bg-indigo-50 text-indigo-600 px-3 py-1 rounded-full text-xs font-bold tracking-wide uppercase">{currentQuestion?.disciplina}</span>
         </div>
-        <p className="text-lg sm:text-xl font-bold text-slate-800 leading-relaxed mt-3 whitespace-pre-wrap">
-          {currentQuestion?.enunciado}
-        </p>
       </div>
 
       <div className="flex-1 p-4 overflow-y-auto max-w-md mx-auto w-full">
-        {currentQuestion?.opcoes.map((opt: any) => (
-          <OptionButton 
+        {currentQuestion?.textos_de_apoio?.conteudo && (
+          <SupportTextPanel
+            titulo={currentQuestion.textos_de_apoio.titulo}
+            conteudo={currentQuestion.textos_de_apoio.conteudo}
+          />
+        )}
+
+        <p className="text-lg sm:text-xl font-bold text-slate-800 leading-relaxed mb-2 whitespace-pre-wrap">
+          {currentQuestion?.enunciado}
+        </p>
+
+        {currentQuestion?.possui_imagem && currentQuestion?.imagem_url && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={currentQuestion.imagem_url}
+            alt={currentQuestion.descricao_imagem || 'Figura da questão'}
+            className="max-w-full rounded-xl border border-slate-200 my-3"
+          />
+        )}
+        {currentQuestion?.possui_imagem && !currentQuestion?.imagem_url && currentQuestion?.descricao_imagem && (
+          <p className="text-sm text-amber-700 bg-amber-50 border border-amber-100 rounded-xl p-3 my-3">
+            🖼️ Esta questão possui uma figura: {currentQuestion.descricao_imagem}
+          </p>
+        )}
+
+        {currentQuestion?.opcoes.map((opt: any, i: number) => (
+          <OptionButton
             key={opt.id}
             texto={opt.texto}
+            index={i}
             isSelected={session.respostas_usuario[currentQuestion.id] === opt.id}
             isCorrect={opt.is_correta}
             showImmediateFeedback={prefs.feedback_imediato}
