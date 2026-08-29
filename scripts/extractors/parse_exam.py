@@ -30,15 +30,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from dotenv import load_dotenv, find_dotenv
 
 try:  # roda como script (dir no sys.path) ou como pacote (scripts.extractors.*)
-    from llm_providers import LLMProvider, get_provider
+    from llm_providers import ContentFilterBlocked, LLMProvider, get_provider
 except ModuleNotFoundError:  # pragma: no cover - depende do modo de import
-    from scripts.extractors.llm_providers import LLMProvider, get_provider
+    from scripts.extractors.llm_providers import ContentFilterBlocked, LLMProvider, get_provider
 
 load_dotenv(find_dotenv(".env.local"))
 
-# Limite de caracteres para tentar extrair a prova inteira numa única chamada.
-SINGLE_CALL_CHAR_LIMIT = 250_000
-PAGES_PER_CHUNK = 6
 CHUNK_OVERLAP_PAGES = 1
 RENDER_DPI = 150
 
@@ -191,18 +188,17 @@ def render_pdf(pdf_path: str) -> List[PageContent]:
     return pages
 
 
-def build_chunks(pages: List[PageContent]) -> List[List[PageContent]]:
-    total_chars = sum(len(p.texto) for p in pages)
-    if total_chars <= SINGLE_CALL_CHAR_LIMIT:
+def build_chunks(pages: List[PageContent], max_pages: int) -> List[List[PageContent]]:
+    if len(pages) <= max_pages:
         return [pages]
 
     chunks: List[List[PageContent]] = []
-    step = PAGES_PER_CHUNK - CHUNK_OVERLAP_PAGES
+    step = max(1, max_pages - CHUNK_OVERLAP_PAGES)
     for start in range(0, len(pages), step):
-        chunk = pages[start : start + PAGES_PER_CHUNK]
+        chunk = pages[start : start + max_pages]
         if chunk:
             chunks.append(chunk)
-        if start + PAGES_PER_CHUNK >= len(pages):
+        if start + max_pages >= len(pages):
             break
     return chunks
 
@@ -231,17 +227,36 @@ Regras:
    "Língua Inglesa", "Circuitos elétricos", "Instrumentação industrial").
 6. `concurso`: se a capa/cabeçalho indicar banca, órgão (Petrobras/Transpetro) e
    ano, preencha; senão deixe nulo.
+{regra_textos}
+Responda SOMENTE com um objeto JSON neste formato (sem cercas ```):
+{{"concurso": {{"banca": "...", "orgao": "...", "ano": 0}} | null,
+  "textos_de_apoio": [{{"id": "texto_01", "titulo": "..." | null, "conteudo": "..."}}],
+  "questoes": [{{"numero": 0, "enunciado": "...", "disciplina": "...",
+    "texto_associado_id": "texto_01" | null, "possui_imagem": false,
+    "descricao_imagem": null, "pagina_imagem": null,
+    "opcoes": [{{"texto": "...", "is_correta": false}}]}}]}}
 
 TEXTO DO TRECHO:
 {texto}
 """
 
+_REGRA_TEXTOS_COMPLETA = (
+    "7. Transcreva o `conteudo` de cada texto de apoio NA ÍNTEGRA — ele faz parte do\n"
+    "   enunciado e o candidato precisa dele para responder.\n"
+)
+_REGRA_TEXTOS_DEGRADADA = (
+    "7. MODO REDUZIDO: para textos de apoio literários/jornalísticos, coloque em\n"
+    "   `conteudo` apenas 'PREENCHER MANUALMENTE — <título/autor/1a linha>'. NÃO\n"
+    "   transcreva o texto. Extraia normalmente todas as questões e alternativas.\n"
+)
 
-def build_prompt(chunk: List[PageContent]) -> str:
+
+def build_prompt(chunk: List[PageContent], degraded: bool = False) -> str:
     return PROMPT_TEMPLATE.format(
         n_paginas=len(chunk),
         primeira_pagina=chunk[0].numero,
         ultima_pagina=chunk[-1].numero,
+        regra_textos=_REGRA_TEXTOS_DEGRADADA if degraded else _REGRA_TEXTOS_COMPLETA,
         texto="\n\n".join(f"[Página {p.numero}]\n{p.texto}" for p in chunk),
     )
 
@@ -250,20 +265,34 @@ def build_prompt(chunk: List[PageContent]) -> str:
 # ORQUESTRAÇÃO
 # ==========================================
 def _extract_with_retry(
-    provider: LLMProvider, prompt: str, images: List[bytes], tentativas: int = 3
+    provider: LLMProvider, chunk: List[PageContent], tentativas: int = 3
 ) -> ChunkExtraction:
+    """Tenta o trecho com retry para erros transitórios; se o conteúdo for bloqueado
+    por política (copyright), tenta uma vez em MODO REDUZIDO (sem transcrever os
+    textos de apoio) para não perder as questões."""
     import time
 
+    images = [p.png for p in chunk]
     ultimo_erro: Optional[Exception] = None
+
     for tentativa in range(1, tentativas + 1):
         try:
-            return provider.extract(prompt, images, ChunkExtraction)
+            return provider.extract(build_prompt(chunk), images, ChunkExtraction)
+        except ContentFilterBlocked as exc:
+            print(f"    conteúdo bloqueado ({exc}); tentando MODO REDUZIDO (sem textos de apoio)...")
+            try:
+                return provider.extract(build_prompt(chunk, degraded=True), images, ChunkExtraction)
+            except Exception as exc2:  # noqa: BLE001
+                raise ContentFilterBlocked(
+                    f"bloqueado mesmo em modo reduzido: {exc2}"
+                ) from exc2
         except Exception as exc:  # noqa: BLE001
             ultimo_erro = exc
             if tentativa < tentativas:
                 espera = 5 * tentativa
                 print(f"    tentativa {tentativa} falhou ({exc}); repetindo em {espera}s...")
                 time.sleep(espera)
+
     assert ultimo_erro is not None
     raise ultimo_erro
 
@@ -280,21 +309,22 @@ def parse_exam(
     print(f"Provider: {provider.name} ({provider.model})")
 
     pages = render_pdf(pdf_path)
-    chunks = build_chunks(pages)
+    chunks = build_chunks(pages, provider.max_pages_per_call)
     print(f"{len(pages)} páginas -> {len(chunks)} chamada(s) ao modelo.")
 
     todas_questoes: List[Question] = []
     todos_textos: List[TextoAssociado] = []
     llm_concurso: Optional[ConcursoExtraido] = None
-    falhas = 0
+    trechos_falhos: List[str] = []
 
     for i, chunk in enumerate(chunks):
-        print(f"Processando trecho {i + 1}/{len(chunks)} (páginas {chunk[0].numero}-{chunk[-1].numero})...")
+        faixa = f"páginas {chunk[0].numero}-{chunk[-1].numero}"
+        print(f"Processando trecho {i + 1}/{len(chunks)} ({faixa})...")
         try:
-            data = _extract_with_retry(provider, build_prompt(chunk), [p.png for p in chunk])
+            data = _extract_with_retry(provider, chunk)
         except Exception as exc:  # noqa: BLE001 - queremos continuar os demais trechos
             print(f" -> Erro no trecho {i + 1}: {exc}")
-            falhas += 1
+            trechos_falhos.append(faixa)
             continue
 
         for q in data.questoes:
@@ -308,20 +338,32 @@ def parse_exam(
             llm_concurso = data.concurso
         print(f" -> {len(data.questoes)} questões, {len(data.textos_de_apoio)} textos de apoio.")
 
-    if falhas == len(chunks):
+    if not todas_questoes:
         raise RuntimeError(
-            f"Todas as {len(chunks)} chamada(s) ao provider '{provider.name}' falharam. "
-            "Nada foi extraído — verifique a API key / disponibilidade do modelo e tente de novo."
+            f"Nenhuma questão extraída pelo provider '{provider.name}'. "
+            "Verifique a API key / disponibilidade do modelo e tente de novo."
         )
+    if trechos_falhos:
+        print(f"\n⚠️  {len(trechos_falhos)} trecho(s) falharam: {', '.join(trechos_falhos)}. "
+              "O JSON foi gerado com o que deu para extrair — revise essas páginas manualmente.")
 
     concurso = resolve_concurso(llm_concurso, pdf_path, banca, orgao, ano)
     export = ExportSchema(
         concurso=concurso,
         textos_de_apoio=dedupe_textos(todos_textos),
-        questoes=todas_questoes,
+        questoes=_dedupe_questoes(todas_questoes),
     )
     save_question_images(export, pdf_path, pages, output_path)
     return export
+
+
+def _dedupe_questoes(questoes: List[Question]) -> List[Question]:
+    """Trechos com sobreposição podem repetir questões: mantém a 1ª por `numero`."""
+    vistas: dict[int, Question] = {}
+    for q in questoes:
+        if q.numero not in vistas:
+            vistas[q.numero] = q
+    return sorted(vistas.values(), key=lambda q: q.numero)
 
 
 def save_question_images(

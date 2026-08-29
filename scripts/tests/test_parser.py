@@ -4,6 +4,7 @@ from unittest.mock import patch
 from scripts.extractors.parse_exam import (
     parse_exam,
     render_pdf,
+    build_chunks,
     sanitize_option_text,
     guess_year_from_filename,
     PageContent,
@@ -13,7 +14,7 @@ from scripts.extractors.parse_exam import (
     Question,
     Option,
 )
-from scripts.extractors.llm_providers import get_provider
+from scripts.extractors.llm_providers import get_provider, ContentFilterBlocked
 
 
 # --------------------------------------------------------------------------
@@ -73,6 +74,7 @@ def test_get_provider_missing_key(monkeypatch):
 class FakeProvider:
     name = "fake"
     model = "fake-1"
+    max_pages_per_call = 40
 
     def __init__(self, payload: ChunkExtraction):
         self._payload = payload
@@ -130,8 +132,46 @@ def test_parse_exam_cli_sobrescreve(mock_render):
 
 
 @patch("scripts.extractors.parse_exam.render_pdf")
-def test_parse_exam_sem_metadados_falha(mock_render):
+def test_parse_exam_sem_questoes_falha(mock_render):
     mock_render.return_value = _fake_pages()
     payload = ChunkExtraction(concurso=None, questoes=[])
-    with pytest.raises(ValueError):
+    with pytest.raises(RuntimeError):
         parse_exam("prova.pdf", provider=FakeProvider(payload))
+
+
+def test_build_chunks_com_sobreposicao():
+    pages = [PageContent(numero=i + 1, texto="x", png=b"") for i in range(12)]
+    chunks = build_chunks(pages, max_pages=5)
+    assert len(chunks) > 1
+    # overlap de 1 página entre trechos consecutivos
+    assert chunks[0][-1].numero == chunks[1][0].numero
+    # todas as páginas cobertas
+    cobertas = {p.numero for c in chunks for p in c}
+    assert cobertas == {i + 1 for i in range(12)}
+
+
+class FilterThenDegradedProvider:
+    """1ª chamada (prompt completo) é bloqueada; a 2ª (modo reduzido) passa."""
+
+    name = "fake"
+    model = "fake-1"
+    max_pages_per_call = 40
+
+    def extract(self, prompt, page_images, schema):
+        if "MODO REDUZIDO" not in prompt:
+            raise ContentFilterBlocked("Output blocked by content filtering policy")
+        return schema(
+            concurso=ConcursoExtraido(orgao="PETROBRAS", ano=2018),
+            questoes=[
+                Question(numero=1, enunciado="q", disciplina="X",
+                         opcoes=[Option(texto="a", is_correta=True)])
+            ],
+        )
+
+
+@patch("scripts.extractors.parse_exam.render_pdf")
+def test_parse_exam_cai_para_modo_reduzido_quando_bloqueado(mock_render):
+    mock_render.return_value = _fake_pages()
+    result = parse_exam("2018_x.pdf", provider=FilterThenDegradedProvider())
+    assert len(result.questoes) == 1
+    assert result.concurso.orgao == "PETROBRAS"

@@ -61,6 +61,12 @@ A mobile-first, installable Web PWA built on Next.js, Tailwind CSS, and Supabase
    #   --banca CESGRANRIO --orgao PETROBRAS --ano 2018
    # question figures are saved next to the JSON in <stem>_assets/
    ```
+   Gemini processes the whole exam in one call; Claude splits it into ~5-page
+   chunks. If a chunk's output is blocked by content filtering (long verbatim
+   passages), that chunk is retried in *reduced mode* — questions/options are still
+   extracted and the support text is marked `PREENCHER MANUALMENTE ...` for you to
+   paste in later. A failed chunk never aborts the run; the summary lists which
+   page ranges to review.
 5. Seed Supabase (uses `SUPABASE_SERVICE_ROLE_KEY`, falls back to the anon key):
    ```bash
    python scripts/uploaders/seed_supabase.py --input out/2018_prova21.json
