@@ -5,12 +5,14 @@ import { storage, SessionHistoryEntry } from '../../services/storage';
 export default function ResultsPage() {
   const router = useRouter();
   const [result, setResult] = useState<SessionHistoryEntry | null>(null);
+  const [podeRevisar, setPodeRevisar] = useState(false);
 
   useEffect(() => {
     const history = storage.getSessionHistory();
     if (history.length > 0) {
       setResult(history[history.length - 1]);
     }
+    setPodeRevisar(!!storage.getUltimaSessao());
   }, []);
 
   const formatTime = (secs: number) => {
@@ -91,7 +93,15 @@ export default function ResultsPage() {
           )}
         </div>
 
-        <button 
+        {podeRevisar && (
+          <button
+            onClick={() => router.push('/simulado/active?revisao=1')}
+            className="w-full mb-3 bg-indigo-600 hover:bg-indigo-700 text-white font-black py-4 rounded-2xl active:scale-95 transition shadow-lg shadow-indigo-100"
+          >
+            Revisar questões
+          </button>
+        )}
+        <button
           onClick={() => router.push('/')}
           className="w-full bg-slate-900 hover:bg-slate-800 text-white font-black py-4 rounded-2xl active:scale-95 transition shadow-lg shadow-slate-200"
         >

@@ -47,6 +47,26 @@ grava respostas no banco.
   renderizadas do PDF (pipeline com visão) e hospedadas no Supabase Storage.
 - **Tipografia**: fonte arredondada = **Nunito** (via `next/font/google`).
 
+### Session 2026-08-28 (correções de comportamento)
+- **Proporção por duração** deixa de ser percentual e passa a **alvo fixo por
+  bucket** (Português / Inglês / Conhecimentos Específicos): 4 h = 10+10+50 (70),
+  2 h = 5+5+25 (35), 1 h = 4+4+12 (20). Déficit numa faixa é completado com sobras
+  de qualquer bucket + toast.
+- **Sair do simulado**: `✕` abre um modal com "Sair e continuar depois" (mantém
+  `active_session`) e "Cancelar e descartar" (`clearActiveSession`, não entra no
+  histórico).
+- **Feedback só com gabarito**: verde/vermelho só aparece quando a questão tem
+  alguma opção `is_correta`. Provas Cesgranrio sem gabarito → seleção fica só
+  "selecionada" (índigo), mesmo com `feedback_imediato` ligado.
+- **Revisão**: `/simulado/active?revisao=1` reabre a última sessão concluída
+  (`rightchoice_ultima_sessao`), travada, com gabarito (se houver), Resumo e
+  Anotações; sem cronômetro.
+- **Resumo do Assunto** (`questoes.resumo_assunto`): texto explicativo por questão
+  (gerado por IA em fase futura), visível só na revisão ou com `feedback_imediato`.
+- **Anotações**: campo livre de até 100 caracteres por questão, salvo em
+  `rightchoice_anotacoes` (persiste entre sessões). Pref `ver_anotacoes` controla
+  se aparece durante o simulado; na revisão está sempre disponível.
+
 ---
 
 ## 3. User Scenarios & Testing
@@ -60,9 +80,10 @@ definida; a barra de progresso avança conforme respostas; ao finalizar (ou zera
 tempo) redireciona para `/simulado/results`.
 
 ### User Story 2 — Sessões Curtas e Repetição Rápida (P1)
-Simulados de 1 h (25%) ou 2 h (50%) mantendo a mesma proporção de disciplinas.
-**Independent Test**: selecionar "1 Hora" → total de questões reduz a ~25% do pool
-(`scaleDistribution`), mantém proporção por disciplina e aplica a mesma ordenação.
+Simulados curtos com **alvo fixo**: 1 h = 4 Português + 4 Inglês + 12 Específicas
+(20); 2 h = 5 + 5 + 25 (35).
+**Independent Test**: selecionar "1 Hora" → a sessão tem exatamente 20 questões na
+proporção 4/4/12, ordenadas Português → Inglês → Específicas.
 
 ### User Story 3 — Configuração de Fricção e Tempo (P2)
 Antes de iniciar, o candidato oculta o tempo por questão e escolhe feedback
@@ -94,14 +115,19 @@ instantaneamente sem reload.
 ### Layout e hierarquia mobile (UI-03)
 - **FR-F006**: O header da sessão ativa DEVE conter: botão de saída (`✕`) à
   esquerda, **Score** centralizado e o cronômetro logo abaixo.
-- **FR-F007**: O botão `✕` retorna à home (`/`) **sem** limpar
-  `rightchoice_active_session`, permitindo retomar a sessão depois.
+- **FR-F007**: O botão `✕` DEVE abrir um modal (`ExitDialog`) com duas ações:
+  "Sair e continuar depois" (mantém `rightchoice_active_session`) e "Cancelar e
+  descartar" (`storage.clearActiveSession()`; a tentativa não entra no histórico).
+  Tocar fora fecha o modal. No modo revisão, `✕` volta direto à home.
 - **FR-F008**: Abaixo do header DEVE haver uma barra de progresso horizontal
   (`rounded-full`) refletindo `respondidas / total`.
 - **FR-F009**: O corpo DEVE usar flexbox vertical (`flex-col`) preenchendo a tela
   (`min-h-screen`).
 - **FR-F010**: O cronômetro DEVE ser triplo: Tempo Total Decorrido, Tempo na
   Questão Atual (ocultável via `ocultar_tempo_questao`) e Tempo Restante.
+- **FR-F011b**: Verde/vermelho (`feedback_imediato` ou revisão) só se aplica
+  quando a questão tem alguma opção `is_correta`; sem gabarito a seleção fica
+  neutra (índigo).
 - **FR-F011**: O **Score** exibe `N pts` (acertos) quando `feedback_imediato`
   está ligado; caso contrário `respondidas/total`.
 
@@ -109,9 +135,10 @@ instantaneamente sem reload.
 - **FR-F012**: As questões da sessão DEVEM ser ordenadas por Língua Portuguesa →
   Língua Inglesa → conhecimentos específicos na ordem de `SPECIFIC_KNOWLEDGE_ORDER`
   (`src/lib/balancer.ts`). Disciplinas fora da lista vão ao final.
-- **FR-F013**: A quantidade-alvo por disciplina escala com a duração
-  (4 h = 100%, 2 h = 50%, 1 h = 25%), com mínimo de 1 por disciplina presente
-  (`scaleDistribution`).
+- **FR-F013**: `generateBalancedSession(pool, hours)` (`src/lib/balancer.ts`)
+  classifica cada questão em bucket via `bucketOf()` e aplica o alvo fixo de
+  `TARGETS_BY_HOURS` (4 h: 10/10/50 · 2 h: 5/5/25 · 1 h: 4/4/12). Déficit num
+  bucket é completado com sobras de qualquer bucket → `hasFallback` + toast.
 
 ### Estado e integração (UI-04)
 - **FR-F014**: O frontend consome apenas a chave `anon` do Supabase e **nunca**
@@ -182,3 +209,31 @@ Esquemas completos (SQL + `localStorage`) em [`specs/data-model.md`](../specs/da
 Origem dos dados: pipeline ETL (`scripts/extractors/parse_exam.py` com visão) +
 `seed_supabase.py` (upload ao bucket `question-images`). Ver
 [`specs/data-model.md`](../specs/data-model.md).
+
+---
+
+## 8. Revisão, Resumo do Assunto e Anotações — implementado 2026-08-28
+
+- **FR-F027**: Ao finalizar/expirar, `finishSession` grava a sessão em
+  `rightchoice_ultima_sessao` (além do histórico) antes de `clearActiveSession()`.
+- **FR-F028**: `/simulado/active?revisao=1` carrega `rightchoice_ultima_sessao`,
+  não toca em `active_session`, oculta o cronômetro, trava as alternativas e passa
+  `revealCorrect` (marca a correta em verde e a marcada-errada em vermelho, se há
+  gabarito). Navegação Anterior/Próxima; a última questão leva a `/simulado/results`.
+- **FR-F029**: `results.tsx` mostra "Revisar questões" quando
+  `storage.getUltimaSessao()` existe.
+- **FR-F030**: `questoes.resumo_assunto` (TEXT, nullable) → `db.ts`/`DBQuestao`.
+  `<ResumoAssunto>` mostra o texto ou o placeholder "será gerado com IA". Botão
+  "Resumo do Assunto" visível só se `revisao || feedback_imediato`.
+- **FR-F031**: `<AnotacaoField>` — `<textarea maxLength={100}>` com contador,
+  autosave em `rightchoice_anotacoes` (`Record<questaoId,string>`) via
+  `storage.saveAnotacao` (trunca em `ANOTACAO_MAX`). Texto vazio remove a chave.
+- **FR-F032**: Pref `ver_anotacoes` (`DEFAULT_PREFERENCES.ver_anotacoes = false`)
+  — 3º toggle na home. Desligada ⇒ sem UI de anotação no simulado ativo; a revisão
+  sempre mostra o campo.
+- **FR-F033**: Os toggles da home usam o componente `<Toggle>` (classes Tailwind
+  válidas — `w-11 h-6` / `w-5 h-5` / `translate-x-5`). As classes antigas
+  (`h-6.5`, `w-4.5`, `left-6.5`) não existem e deixavam o controle sem área de clique.
+- **FR-F034**: Cobertura Jest/RTL: `Toggle`, `OptionButton revealCorrect`,
+  `AnotacaoField` (limite 100 + persistência), `generateBalancedSession` (alvos
+  fixos, fallback, ordem), storage de anotações.

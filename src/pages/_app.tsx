@@ -1,6 +1,12 @@
 import '../styles/globals.css';
 import type { AppProps } from 'next/app';
 import { Nunito } from 'next/font/google';
+import { APP_VERSION } from '../version';
+
+if (typeof window !== 'undefined') {
+  // eslint-disable-next-line no-console
+  console.info(`RightChoice v${APP_VERSION}`);
+}
 
 // Fonte arredondada e moderna (Constituição I) — carregada sem custo de layout shift.
 const nunito = Nunito({

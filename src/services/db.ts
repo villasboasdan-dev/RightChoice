@@ -33,6 +33,7 @@ export interface DBQuestao {
   possui_imagem?: boolean;
   descricao_imagem?: string | null;
   imagem_url?: string | null;
+  resumo_assunto?: string | null;
   textos_de_apoio?: DBTextoApoio | null;
 }
 
@@ -51,6 +52,7 @@ export async function getQuestionsByDisciplines(disciplines: string[]): Promise<
       possui_imagem,
       descricao_imagem,
       imagem_url,
+      resumo_assunto,
       concursos (id, banca, orgao, ano),
       opcoes (id, texto, is_correta),
       textos_de_apoio (id, titulo, conteudo)
@@ -78,6 +80,7 @@ export async function getAllQuestions(): Promise<DBQuestao[]> {
       possui_imagem,
       descricao_imagem,
       imagem_url,
+      resumo_assunto,
       concursos (id, banca, orgao, ano),
       opcoes (id, texto, is_correta),
       textos_de_apoio (id, titulo, conteudo)

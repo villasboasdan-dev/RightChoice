@@ -10,6 +10,8 @@ interface OptionButtonProps {
   locked?: boolean;
   /** Posição 0-based; vira o badge A–E padronizado. */
   index?: number;
+  /** Modo revisão: marca a correta em verde (mesmo sem seleção) e a errada marcada em vermelho. */
+  revealCorrect?: boolean;
 }
 
 export const OptionButton: React.FC<OptionButtonProps> = ({
@@ -20,23 +22,33 @@ export const OptionButton: React.FC<OptionButtonProps> = ({
   showImmediateFeedback = false,
   locked = false,
   index,
+  revealCorrect = false,
 }) => {
   const letra = typeof index === 'number' ? String.fromCharCode(65 + index) : null;
   // Tons neutros por padrão; cores absolutas só após a interação (Constituição I / IV).
   let bgColor = 'bg-white text-slate-800';
   let borderColor = 'border-slate-200 border-b-slate-300';
 
-  if (showImmediateFeedback && isSelected) {
-    if (isCorrect) {
-      bgColor = 'bg-emerald-500 text-white font-bold';
-      borderColor = 'border-emerald-600 border-b-emerald-700';
-    } else {
-      bgColor = 'bg-rose-500 text-white font-bold';
-      borderColor = 'border-rose-600 border-b-rose-700';
-    }
-  } else if (isSelected) {
+  const asCorrect = () => {
+    bgColor = 'bg-emerald-500 text-white font-bold';
+    borderColor = 'border-emerald-600 border-b-emerald-700';
+  };
+  const asWrong = () => {
+    bgColor = 'bg-rose-500 text-white font-bold';
+    borderColor = 'border-rose-600 border-b-rose-700';
+  };
+  const asSelected = () => {
     bgColor = 'bg-indigo-600 text-white font-bold';
     borderColor = 'border-indigo-700 border-b-indigo-800';
+  };
+
+  if (revealCorrect) {
+    if (isCorrect) asCorrect();
+    else if (isSelected) asWrong();
+  } else if (showImmediateFeedback && isSelected) {
+    isCorrect ? asCorrect() : asWrong();
+  } else if (isSelected) {
+    asSelected();
   }
 
   // Profundidade mecânica 3D (Constituição III): borda inferior espessa + afundamento no toque.

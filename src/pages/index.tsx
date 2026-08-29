@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
-import { storage, SessionHistoryEntry, UserPreferences } from '../services/storage';
-import { Settings, Trophy, Play, Sparkles, Check, Flame } from 'lucide-react';
+import { storage, SessionHistoryEntry, UserPreferences, DEFAULT_PREFERENCES } from '../services/storage';
+import { Settings, Trophy, Play, Sparkles, Flame } from 'lucide-react';
+import { Toggle } from '../components/Toggle';
+import { APP_VERSION } from '../version';
 
 export default function Dashboard() {
   const router = useRouter();
   const [history, setHistory] = useState<SessionHistoryEntry[]>([]);
-  const [prefs, setPrefs] = useState<UserPreferences>({ feedback_imediato: false, ocultar_tempo_questao: false });
+  const [prefs, setPrefs] = useState<UserPreferences>(DEFAULT_PREFERENCES);
 
   useEffect(() => {
     setHistory(storage.getSessionHistory());
@@ -17,14 +19,8 @@ export default function Dashboard() {
     router.push(`/simulado/active?hours=${hours}`);
   };
 
-  const toggleFeedback = () => {
-    const newPrefs = { ...prefs, feedback_imediato: !prefs.feedback_imediato };
-    setPrefs(newPrefs);
-    storage.saveUserPreferences(newPrefs);
-  };
-
-  const toggleTimer = () => {
-    const newPrefs = { ...prefs, ocultar_tempo_questao: !prefs.ocultar_tempo_questao };
+  const updatePref = (patch: Partial<UserPreferences>) => {
+    const newPrefs = { ...prefs, ...patch };
     setPrefs(newPrefs);
     storage.saveUserPreferences(newPrefs);
   };
@@ -73,31 +69,24 @@ export default function Dashboard() {
           </h2>
           
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-sm font-bold text-slate-700 block">Feedback imediato</span>
-                <span className="text-[11px] text-slate-400 leading-none">Mostra verde/vermelho ao tocar</span>
-              </div>
-              <button 
-                onClick={toggleFeedback}
-                className={`w-12 h-6.5 rounded-full transition-colors relative focus:outline-none ${prefs.feedback_imediato ? 'bg-indigo-600' : 'bg-slate-200'}`}
-              >
-                <div className={`w-4.5 h-4.5 bg-white rounded-full absolute top-1 transition-transform ${prefs.feedback_imediato ? 'left-6.5' : 'left-1'}`} />
-              </button>
-            </div>
-            
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-sm font-bold text-slate-700 block">Ocultar tempo por questão</span>
-                <span className="text-[11px] text-slate-400 leading-none">Diminui a pressão por questão</span>
-              </div>
-              <button 
-                onClick={toggleTimer}
-                className={`w-12 h-6.5 rounded-full transition-colors relative focus:outline-none ${prefs.ocultar_tempo_questao ? 'bg-indigo-600' : 'bg-slate-200'}`}
-              >
-                <div className={`w-4.5 h-4.5 bg-white rounded-full absolute top-1 transition-transform ${prefs.ocultar_tempo_questao ? 'left-6.5' : 'left-1'}`} />
-              </button>
-            </div>
+            <Toggle
+              label="Feedback imediato"
+              hint="Mostra verde/vermelho ao tocar (quando há gabarito)"
+              checked={prefs.feedback_imediato}
+              onChange={v => updatePref({ feedback_imediato: v })}
+            />
+            <Toggle
+              label="Ocultar tempo por questão"
+              hint="Diminui a pressão por questão"
+              checked={prefs.ocultar_tempo_questao}
+              onChange={v => updatePref({ ocultar_tempo_questao: v })}
+            />
+            <Toggle
+              label="Ver anotações"
+              hint="Mostra o campo de anotações durante o simulado"
+              checked={prefs.ver_anotacoes}
+              onChange={v => updatePref({ ver_anotacoes: v })}
+            />
           </div>
         </section>
 
@@ -186,6 +175,12 @@ export default function Dashboard() {
         </section>
 
       </div>
+
+      <footer className="max-w-md mx-auto w-full text-center pt-6 pb-2">
+        <span className="text-[11px] font-bold uppercase tracking-widest text-slate-400">
+          RightChoice v{APP_VERSION}
+        </span>
+      </footer>
     </div>
   );
 }

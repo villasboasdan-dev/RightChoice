@@ -1,5 +1,10 @@
 # Simulado Mobile MVP (RightChoice)
 
+**Versão:** 1.1.0 — fonte única no campo `version` do `package.json`; exposta ao
+cliente via `next.config.js` → `NEXT_PUBLIC_APP_VERSION` e importável de
+`src/version.ts` (`APP_VERSION`). Aparece no rodapé da tela inicial e na meta tag
+`version`. Para lançar uma nova versão, altere só o `package.json`.
+
 A mobile-first, installable Web PWA built on Next.js, Tailwind CSS, and Supabase. The goal of this application is to provide a zero-friction, offline-resilient exam preparation tool focusing on high-repetition practice for the Cesgranrio / Petrobras contests.
 
 ## Architecture

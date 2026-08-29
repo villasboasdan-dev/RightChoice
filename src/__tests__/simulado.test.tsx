@@ -4,6 +4,9 @@ import '@testing-library/jest-dom';
 import { OptionButton } from '../components/OptionButton';
 import { Timer } from '../components/Timer';
 import { SupportTextPanel } from '../components/SupportTextPanel';
+import { Toggle } from '../components/Toggle';
+import { AnotacaoField } from '../components/AnotacaoField';
+import { storage } from '../services/storage';
 
 describe('OptionButton — micro-interações táteis (Constituição III / IV)', () => {
   it('renderiza com profundidade mecânica 3D (borda inferior espessa)', () => {
@@ -49,6 +52,39 @@ describe('OptionButton — micro-interações táteis (Constituição III / IV)'
     );
     btn = screen.getByRole('button', { name: /Certa/ });
     expect(btn.className).toMatch(/emerald/);
+  });
+
+  it('revisão: marca a correta em verde mesmo sem seleção e a errada marcada em vermelho', () => {
+    render(<OptionButton texto="gabarito" isSelected={false} isCorrect revealCorrect onClick={() => {}} />);
+    render(<OptionButton texto="errei" isSelected isCorrect={false} revealCorrect onClick={() => {}} />);
+    expect(screen.getByRole('button', { name: /gabarito/ }).className).toMatch(/emerald/);
+    expect(screen.getByRole('button', { name: /errei/ }).className).toMatch(/rose/);
+  });
+});
+
+describe('Toggle', () => {
+  it('reflete o estado e dispara onChange com o valor invertido', () => {
+    const onChange = jest.fn();
+    const { rerender } = render(<Toggle label="Feedback imediato" checked={false} onChange={onChange} />);
+    const sw = screen.getByRole('switch', { name: /Feedback imediato/ });
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(sw);
+    expect(onChange).toHaveBeenCalledWith(true);
+
+    rerender(<Toggle label="Feedback imediato" checked onChange={onChange} />);
+    expect(screen.getByRole('switch', { name: /Feedback imediato/ })).toHaveAttribute('aria-checked', 'true');
+  });
+});
+
+describe('AnotacaoField', () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it('limita a 100 caracteres e persiste no storage', () => {
+    render(<AnotacaoField questaoId="q1" />);
+    const ta = screen.getByPlaceholderText(/Anote algo/) as HTMLTextAreaElement;
+    expect(ta.maxLength).toBe(100);
+    fireEvent.change(ta, { target: { value: 'minha anotação' } });
+    expect(storage.getAnotacao('q1')).toBe('minha anotação');
   });
 });
 

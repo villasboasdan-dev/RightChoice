@@ -37,6 +37,7 @@ CREATE TABLE questoes (
     possui_imagem BOOLEAN NOT NULL DEFAULT false,
     descricao_imagem TEXT,          -- LLM description of the figure (fallback when no file)
     imagem_url TEXT,                -- public URL in Storage bucket 'question-images'
+    resumo_assunto TEXT,           -- "Resumo do Assunto": AI-generated explainer (future), nullable
     created_at TIMESTAMPTZ DEFAULT now()
 );
 
@@ -55,9 +56,9 @@ CREATE INDEX idx_questoes_texto_apoio ON questoes(texto_apoio_id);
 ```
 
 > **Frontend read shape** (`src/services/db.ts` → `DBQuestao`): `getAllQuestions()`
-> seleciona `id, enunciado, disciplina, possui_imagem, descricao_imagem, imagem_url`
-> + join de `concursos (id, banca, orgao, ano)`, `opcoes (id, texto, is_correta)` e
-> `textos_de_apoio (id, titulo, conteudo)`.
+> seleciona `id, enunciado, disciplina, possui_imagem, descricao_imagem, imagem_url,
+> resumo_assunto` + join de `concursos (id, banca, orgao, ano)`,
+> `opcoes (id, texto, is_correta)` e `textos_de_apoio (id, titulo, conteudo)`.
 >
 > **Storage**: bucket público `question-images` (criado pela migration
 > `20260827120000_media_and_support_texts.sql`); o `seed_supabase.py` sobe o PNG da
@@ -70,13 +71,25 @@ CREATE INDEX idx_questoes_texto_apoio ON questoes(texto_apoio_id);
 All keys are prefixed with `rightchoice_` to prevent namespace collisions.
 
 ### Key: `rightchoice_user_preferences`
-Stores persistent configurations.
+Stores persistent configurations. `getUserPreferences()` faz merge com
+`DEFAULT_PREFERENCES`, então chaves faltando (prefs antigas) assumem o default.
 ```json
 {
   "feedback_imediato": false,
-  "ocultar_tempo_questao": false
+  "ocultar_tempo_questao": false,
+  "ver_anotacoes": false
 }
 ```
+
+### Key: `rightchoice_anotacoes`
+Anotações pessoais por questão (máx. 100 chars), persistem entre sessões.
+```json
+{ "a9880f12-0051-460f-90b1-4fbf01d1dcb3": "revisar concordância verbal" }
+```
+
+### Key: `rightchoice_ultima_sessao`
+Cópia da última sessão concluída (mesmo shape de `rightchoice_active_session`).
+Usada pelo modo revisão (`/simulado/active?revisao=1`); **não** é limpa ao sair.
 
 ### Key: `rightchoice_active_session`
 Stores active session progress to enable resumption and guard against browser reloads.

@@ -12,6 +12,7 @@ export default function Document() {
         <meta name="apple-mobile-web-app-title" content="RightChoice" />
         <meta name="format-detection" content="telephone=no" />
         <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="version" content={process.env.NEXT_PUBLIC_APP_VERSION} />
       </Head>
       <body>
         <Main />

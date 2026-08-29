@@ -3,7 +3,16 @@
 export interface UserPreferences {
   feedback_imediato: boolean;
   ocultar_tempo_questao: boolean;
+  ver_anotacoes: boolean;
 }
+
+export const DEFAULT_PREFERENCES: UserPreferences = {
+  feedback_imediato: false,
+  ocultar_tempo_questao: false,
+  ver_anotacoes: false,
+};
+
+export const ANOTACAO_MAX = 100;
 
 export interface ActiveSession {
   id: string;
@@ -55,30 +64,59 @@ export const storage = {
   },
   
   getUserPreferences(): UserPreferences {
-    const prefs = this.get<UserPreferences>('user_preferences');
-    return prefs || { feedback_imediato: false, ocultar_tempo_questao: false };
+    const prefs = this.get<Partial<UserPreferences>>('user_preferences');
+    return { ...DEFAULT_PREFERENCES, ...(prefs || {}) };
   },
-  
+
   saveUserPreferences(prefs: UserPreferences): void {
     this.set('user_preferences', prefs);
   },
-  
+
   getActiveSession(): ActiveSession | null {
     return this.get<ActiveSession>('active_session');
   },
-  
+
   saveActiveSession(session: ActiveSession): void {
     this.set('active_session', session);
   },
-  
+
   clearActiveSession(): void {
     this.remove('active_session');
   },
-  
+
+  // Última sessão concluída — usada pelo modo revisão (não é limpa ao sair).
+  getUltimaSessao(): ActiveSession | null {
+    return this.get<ActiveSession>('ultima_sessao');
+  },
+
+  saveUltimaSessao(session: ActiveSession): void {
+    this.set('ultima_sessao', session);
+  },
+
+  // Anotações pessoais por questão (persistem entre sessões).
+  getAnotacoes(): Record<string, string> {
+    return this.get<Record<string, string>>('anotacoes') || {};
+  },
+
+  getAnotacao(questaoId: string): string {
+    return this.getAnotacoes()[questaoId] || '';
+  },
+
+  saveAnotacao(questaoId: string, texto: string): void {
+    const anotacoes = this.getAnotacoes();
+    const limpo = (texto || '').slice(0, ANOTACAO_MAX);
+    if (limpo) {
+      anotacoes[questaoId] = limpo;
+    } else {
+      delete anotacoes[questaoId];
+    }
+    this.set('anotacoes', anotacoes);
+  },
+
   getSessionHistory(): SessionHistoryEntry[] {
     return this.get<SessionHistoryEntry[]>('session_history') || [];
   },
-  
+
   addSessionHistory(entry: SessionHistoryEntry): void {
     const history = this.getSessionHistory();
     history.push(entry);

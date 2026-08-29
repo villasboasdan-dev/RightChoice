@@ -89,11 +89,27 @@ Legenda: `[X]` concluída nesta rodada (2026-08-26) · `[ ]` pendente (Próxima 
 - [X] **T805** `seed_supabase.py`: upload de imagens ao bucket `question-images`.
 - [X] **T806** `scripts/tests/test_parser.py` reescrito (mocks, sem API real).
 
+## Fase 9 — Correções de comportamento + Resumo/Anotações — 2026-08-28
+
+- [X] **T901** `<Toggle>` novo (classes Tailwind válidas) substitui os toggles
+  quebrados; 3º toggle "Ver anotações" em `index.tsx`.
+- [X] **T902** `balancer.ts`: `bucketOf` + `TARGETS_BY_HOURS` + `generateBalancedSession`
+  (alvo fixo 10/10/50 · 5/5/25 · 4/4/12); remove `scaleDistribution`.
+- [X] **T903** `OptionButton` prop `revealCorrect`; `active.tsx` só passa
+  verde/vermelho quando a questão tem gabarito.
+- [X] **T904** `ExitDialog` no `✕` — "continuar depois" vs "cancelar e descartar".
+- [X] **T905** Modo revisão `?revisao=1` + `storage.getUltimaSessao/saveUltimaSessao`;
+  botão "Revisar questões" em `results.tsx`.
+- [X] **T906** `resumo_assunto` (migration `20260828120000` + `db.ts`) +
+  `<ResumoAssunto>`; `<AnotacaoField>` (100 chars) + storage de anotações.
+- [X] **T907** Testes: balancer (alvos/fallback/ordem), preferences (`ver_anotacoes`,
+  anotações), simulado (`Toggle`, `revealCorrect`, `AnotacaoField`).
+
 ---
 
 ## Ordem de execução
 
 ```text
-Fase 1 → Fase 2 → Fase 3 → Fase 4 → Fase 5 → Fase 6   (concluídas 2026-08-26)
-                                              Fase 7   (Próxima Fase)
+Fase 1 → 2 → 3 → 4 → 5 → 6   (2026-08-26)   ·   Fase 7 → 8   (2026-08-27)
+Fase 9   (2026-08-28)
 ```

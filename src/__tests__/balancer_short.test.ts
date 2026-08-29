@@ -1,23 +1,27 @@
-import { scaleDistribution } from '../lib/balancer';
+import { generateBalancedSession } from '../lib/balancer';
+import { DBQuestao } from '../services/db';
 
-describe('balancer scaling logic', () => {
-  it('should scale down target counts correctly', () => {
-    const originalConfig = {
-      'Português': 20,
-      'Matemática': 20,
-      'Conhecimentos Específicos': 60
-    };
-    
-    // 50% scaling (2 hours)
-    const scaled50 = scaleDistribution(originalConfig, 0.5);
-    expect(scaled50['Português']).toBe(10);
-    expect(scaled50['Matemática']).toBe(10);
-    expect(scaled50['Conhecimentos Específicos']).toBe(30);
+const mk = (id: string, disciplina: string): DBQuestao => ({
+  id, disciplina, enunciado: '',
+  concursos: { id: '', banca: '', orgao: '', ano: 2023 }, opcoes: [],
+});
 
-    // 25% scaling (1 hour)
-    const scaled25 = scaleDistribution(originalConfig, 0.25);
-    expect(scaled25['Português']).toBe(5);
-    expect(scaled25['Matemática']).toBe(5);
-    expect(scaled25['Conhecimentos Específicos']).toBe(15);
+describe('sessões curtas — alvo fixo independe do tamanho do banco', () => {
+  it('mesma proporção com 1 ou vários concursos no pool', () => {
+    const umConcurso = [
+      ...Array.from({ length: 10 }, (_, i) => mk(`p${i}`, 'Língua Portuguesa')),
+      ...Array.from({ length: 10 }, (_, i) => mk(`e${i}`, 'Língua Inglesa')),
+      ...Array.from({ length: 50 }, (_, i) => mk(`c${i}`, 'Instrumentação industrial')),
+    ];
+    const quatroConcursos = Array.from({ length: 4 }).flatMap((_, k) => [
+      ...Array.from({ length: 10 }, (_, i) => mk(`p${k}-${i}`, 'Língua Portuguesa')),
+      ...Array.from({ length: 10 }, (_, i) => mk(`e${k}-${i}`, 'Língua Inglesa')),
+      ...Array.from({ length: 50 }, (_, i) => mk(`c${k}-${i}`, 'Instrumentação industrial')),
+    ]);
+
+    for (const pool of [umConcurso, quatroConcursos]) {
+      expect(generateBalancedSession(pool, 1).questions.length).toBe(20);
+      expect(generateBalancedSession(pool, 2).questions.length).toBe(35);
+    }
   });
 });
