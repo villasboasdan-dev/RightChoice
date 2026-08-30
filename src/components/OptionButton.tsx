@@ -12,6 +12,8 @@ interface OptionButtonProps {
   index?: number;
   /** Modo revisão: marca a correta em verde (mesmo sem seleção) e a errada marcada em vermelho. */
   revealCorrect?: boolean;
+  /** Seleção provisória (tocada mas ainda não confirmada): contorno índigo, sem preencher. */
+  tentative?: boolean;
 }
 
 export const OptionButton: React.FC<OptionButtonProps> = ({
@@ -23,6 +25,7 @@ export const OptionButton: React.FC<OptionButtonProps> = ({
   locked = false,
   index,
   revealCorrect = false,
+  tentative = false,
 }) => {
   const letra = typeof index === 'number' ? String.fromCharCode(65 + index) : null;
   // Tons neutros por padrão; cores absolutas só após a interação (Constituição I / IV).
@@ -49,6 +52,9 @@ export const OptionButton: React.FC<OptionButtonProps> = ({
     isCorrect ? asCorrect() : asWrong();
   } else if (isSelected) {
     asSelected();
+  } else if (tentative) {
+    bgColor = 'bg-indigo-50 text-indigo-900 font-semibold';
+    borderColor = 'border-indigo-400 border-b-indigo-500';
   }
 
   // Profundidade mecânica 3D (Constituição III): borda inferior espessa + afundamento no toque.
@@ -70,7 +76,11 @@ export const OptionButton: React.FC<OptionButtonProps> = ({
       {letra && (
         <span
           className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-sm font-black border ${
-            isSelected ? 'bg-white/20 border-white/40 text-white' : 'bg-slate-100 border-slate-200 text-slate-500'
+            isSelected
+              ? 'bg-white/20 border-white/40 text-white'
+              : tentative
+              ? 'bg-indigo-100 border-indigo-300 text-indigo-600'
+              : 'bg-slate-100 border-slate-200 text-slate-500'
           }`}
           aria-hidden="true"
         >

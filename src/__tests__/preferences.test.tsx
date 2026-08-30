@@ -5,20 +5,22 @@ describe('User Preferences Storage', () => {
     if (typeof window !== 'undefined') window.localStorage.clear();
   });
 
-  it('retorna os defaults quando não há nada salvo (inclui ver_anotacoes:false)', () => {
+  it('retorna os defaults quando não há nada salvo', () => {
     expect(storage.getUserPreferences()).toEqual({
       feedback_imediato: false,
       ocultar_tempo_questao: false,
       ver_anotacoes: false,
+      alertas_sonoros: true,
     });
   });
 
-  it('faz merge com os defaults para prefs antigas sem ver_anotacoes', () => {
+  it('faz merge com os defaults para prefs antigas (ver_anotacoes / alertas_sonoros)', () => {
     window.localStorage.setItem(
       'rightchoice_user_preferences',
       JSON.stringify({ feedback_imediato: true, ocultar_tempo_questao: false })
     );
     expect(storage.getUserPreferences().ver_anotacoes).toBe(false);
+    expect(storage.getUserPreferences().alertas_sonoros).toBe(true);
     expect(storage.getUserPreferences().feedback_imediato).toBe(true);
   });
 

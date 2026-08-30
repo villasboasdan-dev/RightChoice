@@ -237,3 +237,83 @@ Origem dos dados: pipeline ETL (`scripts/extractors/parse_exam.py` com visão) +
 - **FR-F034**: Cobertura Jest/RTL: `Toggle`, `OptionButton revealCorrect`,
   `AnotacaoField` (limite 100 + persistência), `generateBalancedSession` (alvos
   fixos, fallback, ordem), storage de anotações.
+
+---
+
+## 9. Auth, realismo de prova e balanceamento por bloco — implementado 2026-08-29 (v1.2.0)
+
+### Balanceamento (revoga FR-F013 anterior)
+- **FR-F035**: `src/lib/balancer.ts` classifica em 5 buckets via `bucketOf()`
+  (`portugues`, `ingles`, `bloco1`, `bloco2`, `bloco3` — mapeados de
+  `SPECIFIC_KNOWLEDGE_ORDER`). `TARGETS_BY_HOURS`: 4h 10/10/20/15/15 (70) ·
+  2h 5/5/10/8/7 (35) · 1h 4/4/5/4/3 (20). Déficit num bloco completa de qualquer
+  bloco + `hasFallback`. Ordem: Português → Inglês → Bloco I → II → III, e dentro
+  do bloco por `getDisciplineOrder`.
+
+### Cabeçalho fixo e rodapé (revoga FR-F011/FR-F011b — sem Score)
+- **FR-F036**: `active.tsx` usa `h-[100dvh] flex flex-col`; `<header>` e `<footer>`
+  são `flex-shrink-0`, só o `<main>` rola. O header mostra **sempre** `✕`, o rótulo
+  do bloco, o cronômetro triplo e `Questão X de Y · disciplina`. **Nenhum campo de
+  Score.** O chip "Questão" do cronômetro ainda respeita `ocultar_tempo_questao`.
+- **FR-F037**: Rodapé fixo com 3 botões: `<` (anterior, desabilitado na 1ª),
+  `Confirma`, `>` (próxima; na última questão → `/simulado/cartao`, ou resultados
+  na revisão).
+
+### Modelo "Confirma" + trava condicional
+- **FR-F038**: Tocar numa alternativa define `tentativa[questaoId]` (contorno
+  índigo, `OptionButton` prop `tentative`), **não** grava a resposta.
+- **FR-F039**: `Confirma` grava `tentativa` em `respostas_usuario` + persiste.
+  Com `feedback_imediato` e gabarito → revela cor e adiciona a questão a `travadas`
+  (não editável). Sem feedback → pode voltar (`<`), trocar e reconfirmar à vontade.
+  `Confirma` fica desabilitado sem tentativa nova ou se a questão está travada.
+
+### Origem da questão
+- **FR-F040**: `<OrigemConcurso>` — botão recolhível abaixo do enunciado que
+  mostra `concursos.orgao · concursos.banca · concursos.ano`.
+
+### Folha de rosto por bloco
+- **FR-F041**: `<FolhaRosto>` — overlay full-screen com o nome do bloco
+  (`bucketLabel`) + "toque para começar", exibido ao entrar pela 1ª vez em cada
+  bloco (`blocosVistos` em ref). O cronômetro continua correndo por baixo.
+  Não aparece no modo revisão.
+
+### Alertas sonoros
+- **FR-F042**: `src/services/alerts.ts` — bipes via Web Audio (`unlockAudio()` no
+  1º toque). `alertaNoTick()` (pura, testável): "meia-hora" a cada
+  `tempoDecorrido % 1800 === 0`; "dez-minutos" quando `tempoRestante === 600`;
+  cada marco dispara 1×. Roda mesmo com `ocultar_tempo_questao` ligado.
+- **FR-F043**: Pref `alertas_sonoros` (`DEFAULT_PREFERENCES` = `true`) — 4º toggle
+  na home.
+
+### Cartão de resposta
+- **FR-F044**: `src/pages/simulado/cartao.tsx` — após a última questão (ou timeout
+  → `?timeout=1`). Cronômetro próprio (`tempo_cartao_segundos`); o `tempo_restante`
+  principal congela. Grade de questões: `Nº` + bolhas A–E. A alternativa marcada no
+  simulado aparece como contorno índigo (dica); tocar **pinta** (escuro) e grava
+  em `cartao_respostas`; tocar de novo desmarca.
+- **FR-F045**: "Submeter cartão" — se houver questões não pintadas, confirmação.
+  Pontua sobre `cartao_respostas` (`src/lib/scoring.ts`); grava a sessão via
+  `userData.addSessao` com `tempo_cartao_segundos` e `desempenho_por_bloco`;
+  `saveUltimaSessao` (com `cartao_respostas`); `clearActiveSession`; → resultados.
+- **FR-F046**: `results.tsx` mostra "Tempo de cartão" e o desempenho por bloco
+  (fallback: por disciplina). Lê via `userData.listSessoes()`.
+
+### Autenticação Google (opcional)
+- **FR-F047**: `src/services/auth.ts` (`signInWithOAuth({provider:'google'})`,
+  `signOut`, `onAuthChange`); `src/context/AuthProvider.tsx` (contexto
+  `{user, loading, signIn, logout}`) envolve o app em `_app.tsx`.
+- **FR-F048**: `src/services/userData.ts` — fachada: **logado** → tabelas Supabase
+  `sessoes`/`anotacoes` (RLS `auth.uid()`); **anônimo** → `localStorage`.
+  API: `listSessoes`, `addSessao`, `getAnotacao`, `saveAnotacao`, `stats()`.
+- **FR-F049**: No 1º login, `migrarDadosLocais()` faz upsert do
+  `session_history`/`anotacoes` locais para a conta e marca `rightchoice_migrado`.
+- **FR-F050**: Home — "Entrar com Google" (deslogado) / nome + "Sair" (logado);
+  card de stats do logado (nº de simulados · % média · **tempo médio/questão** ·
+  **anotações feitas**); **histórico recolhível** (fechado por padrão).
+- **FR-F051**: `AnotacaoField` passa a usar `userData` (async, debounce 500 ms).
+
+### Cobertura
+- **FR-F052**: Jest/RTL: `balancer` (5 blocos, alvos, fallback, ordem),
+  `scoring` (só o pintado conta; branco = 0; desempenho por bloco), `alerts`
+  (`alertaNoTick`), `OptionButton` `tentative`, `OrigemConcurso`, `FolhaRosto`,
+  `preferences` (`alertas_sonoros`), `AnotacaoField` (debounce).

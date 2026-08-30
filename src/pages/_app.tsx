@@ -2,6 +2,7 @@ import '../styles/globals.css';
 import type { AppProps } from 'next/app';
 import { Nunito } from 'next/font/google';
 import { APP_VERSION } from '../version';
+import { AuthProvider } from '../context/AuthProvider';
 
 if (typeof window !== 'undefined') {
   // eslint-disable-next-line no-console
@@ -19,7 +20,9 @@ const nunito = Nunito({
 export default function App({ Component, pageProps }: AppProps) {
   return (
     <div className={`${nunito.variable} font-sans`}>
-      <Component {...pageProps} />
+      <AuthProvider>
+        <Component {...pageProps} />
+      </AuthProvider>
     </div>
   );
 }

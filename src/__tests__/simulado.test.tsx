@@ -1,11 +1,13 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { OptionButton } from '../components/OptionButton';
 import { Timer } from '../components/Timer';
 import { SupportTextPanel } from '../components/SupportTextPanel';
 import { Toggle } from '../components/Toggle';
 import { AnotacaoField } from '../components/AnotacaoField';
+import { OrigemConcurso } from '../components/OrigemConcurso';
+import { FolhaRosto } from '../components/FolhaRosto';
 import { storage } from '../services/storage';
 
 describe('OptionButton — micro-interações táteis (Constituição III / IV)', () => {
@@ -60,6 +62,32 @@ describe('OptionButton — micro-interações táteis (Constituição III / IV)'
     expect(screen.getByRole('button', { name: /gabarito/ }).className).toMatch(/emerald/);
     expect(screen.getByRole('button', { name: /errei/ }).className).toMatch(/rose/);
   });
+
+  it('seleção provisória (tentative) usa contorno índigo, sem preencher', () => {
+    render(<OptionButton texto="prov" tentative isSelected={false} onClick={() => {}} />);
+    const btn = screen.getByRole('button', { name: /prov/ });
+    expect(btn.className).toMatch(/indigo-50/);
+    expect(btn.className).not.toMatch(/bg-indigo-600/);
+  });
+});
+
+describe('OrigemConcurso', () => {
+  it('recolhido por padrão; expande mostrando órgão · banca · ano', () => {
+    render(<OrigemConcurso banca="CESGRANRIO" orgao="PETROBRAS" ano={2018} />);
+    expect(screen.queryByText(/PETROBRAS · CESGRANRIO · 2018/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Origem da questão/ }));
+    expect(screen.getByText('PETROBRAS · CESGRANRIO · 2018')).toBeInTheDocument();
+  });
+});
+
+describe('FolhaRosto', () => {
+  it('mostra o nome do bloco e dispara onContinue ao tocar', () => {
+    const onContinue = jest.fn();
+    render(<FolhaRosto titulo="Bloco II" onContinue={onContinue} />);
+    expect(screen.getByText('Bloco II')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Iniciar Bloco II/ }));
+    expect(onContinue).toHaveBeenCalled();
+  });
 });
 
 describe('Toggle', () => {
@@ -79,12 +107,15 @@ describe('Toggle', () => {
 describe('AnotacaoField', () => {
   beforeEach(() => window.localStorage.clear());
 
-  it('limita a 100 caracteres e persiste no storage', () => {
+  it('limita a 100 caracteres e persiste (com debounce, anônimo = localStorage)', async () => {
+    jest.useFakeTimers();
     render(<AnotacaoField questaoId="q1" />);
     const ta = screen.getByPlaceholderText(/Anote algo/) as HTMLTextAreaElement;
     expect(ta.maxLength).toBe(100);
     fireEvent.change(ta, { target: { value: 'minha anotação' } });
-    expect(storage.getAnotacao('q1')).toBe('minha anotação');
+    await act(async () => { jest.advanceTimersByTime(600); });
+    jest.useRealTimers();
+    await waitFor(() => expect(storage.getAnotacao('q1')).toBe('minha anotação'));
   });
 });
 

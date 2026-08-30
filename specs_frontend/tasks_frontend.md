@@ -105,11 +105,34 @@ Legenda: `[X]` concluída nesta rodada (2026-08-26) · `[ ]` pendente (Próxima 
 - [X] **T907** Testes: balancer (alvos/fallback/ordem), preferences (`ver_anotacoes`,
   anotações), simulado (`Toggle`, `revealCorrect`, `AnotacaoField`).
 
+## Fase 10 — Auth Google, realismo de prova, balanceamento por bloco — 2026-08-29 (v1.2.0)
+
+- [X] **T1001** `balancer.ts`: 5 buckets (`bloco1/2/3`), `bucketLabel`,
+  `TARGETS_BY_HOURS` 10/10/20/15/15 · 5/5/10/8/7 · 4/4/5/4/3.
+- [X] **T1002** `scoring.ts` (novo) — `pontuar`, `desempenhoPorBloco/Disciplina`.
+- [X] **T1003** `alerts.ts` (novo) — Web Audio + `alertaNoTick` pura.
+- [X] **T1004** `active.tsx` — cabeçalho/rodapé fixos (`h-[100dvh]`), **sem Score**,
+  rodapé `< · Confirma · >`, modelo `tentativa`/`travadas`, `<OrigemConcurso>`,
+  `<FolhaRosto>` por bloco, alertas no tick, timeout → `/simulado/cartao`.
+- [X] **T1005** `cartao.tsx` (novo) — grade A–E, pintar p/ valer, cronômetro
+  próprio, submissão via `userData.addSessao`.
+- [X] **T1006** `results.tsx` — "Tempo de cartão", desempenho por bloco,
+  `userData.listSessoes()`.
+- [X] **T1007** Migration `20260829120000_auth_e_dados_usuario.sql` (`sessoes`/`anotacoes` + RLS).
+- [X] **T1008** `auth.ts` + `AuthProvider.tsx` + `_app.tsx`; `userData.ts` (fachada
+  local↔Supabase) + `migrarDadosLocais`.
+- [X] **T1009** `index.tsx` — login Google, card de stats, histórico recolhível,
+  4º toggle "Alertas sonoros". `AnotacaoField` async via `userData`.
+- [X] **T1010** Constituição v1.2.0; `spec_frontend.md` §9 (FR-F035…F052);
+  `data-model.md` (`sessoes`/`anotacoes`); README (setup OAuth).
+- [X] **T1011** Testes: `balancer` (5 blocos), `scoring`, `alerts`,
+  `OptionButton tentative`, `OrigemConcurso`, `FolhaRosto`, `preferences`.
+
 ---
 
 ## Ordem de execução
 
 ```text
 Fase 1 → 2 → 3 → 4 → 5 → 6   (2026-08-26)   ·   Fase 7 → 8   (2026-08-27)
-Fase 9   (2026-08-28)
+Fase 9   (2026-08-28)   ·   Fase 10   (2026-08-29)
 ```

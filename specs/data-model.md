@@ -64,6 +64,38 @@ CREATE INDEX idx_questoes_texto_apoio ON questoes(texto_apoio_id);
 > `20260827120000_media_and_support_texts.sql`); o `seed_supabase.py` sobe o PNG da
 > página em `<concurso_id>/q<numero>.png` e grava a URL pública em `questoes.imagem_url`.
 
+### 1.1 Dados por usuário (login Google — migration `20260829120000_auth_e_dados_usuario.sql`)
+
+```sql
+CREATE TABLE sessoes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    data_conclusao TIMESTAMPTZ NOT NULL DEFAULT now(),
+    duracao_planejada_minutos INT,
+    tempo_gasto_segundos INT,
+    tempo_cartao_segundos INT,          -- tempo de preenchimento do cartão-resposta
+    pontuacao_total INT,
+    total_questoes INT,
+    desempenho JSONB,                   -- { por_bloco: {...}, por_disciplina: {...} }
+    created_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE INDEX idx_sessoes_user ON sessoes(user_id, data_conclusao DESC);
+
+CREATE TABLE anotacoes (
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    questao_id UUID NOT NULL REFERENCES questoes(id) ON DELETE CASCADE,
+    texto VARCHAR(100) NOT NULL,
+    updated_at TIMESTAMPTZ DEFAULT now(),
+    PRIMARY KEY (user_id, questao_id)
+);
+-- RLS em ambas: FOR ALL USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid())
+```
+
+> **Login opcional.** Anônimo → `localStorage`. Logado → `sessoes`/`anotacoes` via
+> `src/services/userData.ts` (fachada). No 1º login, `migrarDadosLocais()` faz
+> upsert do histórico/anotações locais e marca `rightchoice_migrado`. Config do
+> provider Google: Auth > Providers + Google Cloud OAuth (ver README).
+
 ---
 
 ## 2. Client-Side Schema (`localStorage`)
@@ -77,15 +109,20 @@ Stores persistent configurations. `getUserPreferences()` faz merge com
 {
   "feedback_imediato": false,
   "ocultar_tempo_questao": false,
-  "ver_anotacoes": false
+  "ver_anotacoes": false,
+  "alertas_sonoros": true
 }
 ```
 
 ### Key: `rightchoice_anotacoes`
-Anotações pessoais por questão (máx. 100 chars), persistem entre sessões.
+Anotações pessoais por questão (máx. 100 chars), persistem entre sessões
+(apenas anônimo; logado usa a tabela `anotacoes`).
 ```json
 { "a9880f12-0051-460f-90b1-4fbf01d1dcb3": "revisar concordância verbal" }
 ```
+
+### Key: `rightchoice_migrado`
+`true` depois que o histórico/anotações locais foram enviados para a conta logada.
 
 ### Key: `rightchoice_ultima_sessao`
 Cópia da última sessão concluída (mesmo shape de `rightchoice_active_session`).
@@ -111,9 +148,13 @@ Stores active session progress to enable resumption and guard against browser re
       ]
     }
   ],
-  "respostas_usuario": {
+  "respostas_usuario": {          // confirmadas no simulado
     "a9880f12-0051-460f-90b1-4fbf01d1dcb3": "2"
   },
+  "cartao_respostas": {           // pintadas no cartão (só estas contam) — só após o cartão
+    "a9880f12-0051-460f-90b1-4fbf01d1dcb3": "2"
+  },
+  "tempo_cartao_segundos": 95,    // preenchido pelo cartão-resposta
   "cronometro_questoes": {
     "a9880f12-0051-460f-90b1-4fbf01d1dcb3": 45
   },

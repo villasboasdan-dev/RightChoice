@@ -6,10 +6,14 @@ import { OptionButton } from '../../components/OptionButton';
 import { SupportTextPanel } from '../../components/SupportTextPanel';
 import { AnotacaoField } from '../../components/AnotacaoField';
 import { ResumoAssunto } from '../../components/ResumoAssunto';
+import { OrigemConcurso } from '../../components/OrigemConcurso';
+import { FolhaRosto } from '../../components/FolhaRosto';
 import { ExitDialog } from '../../components/ExitDialog';
 import { WarningToast } from '../../components/WarningToast';
 import { getAllQuestions } from '../../services/db';
-import { generateBalancedSession } from '../../lib/balancer';
+import { generateBalancedSession, bucketOf, bucketLabel, Bucket } from '../../lib/balancer';
+import { temGabarito as sessaoTemGabaritoFn } from '../../lib/scoring';
+import { alertaNoTick, playMeiaHora, playDezMinutos, unlockAudio } from '../../services/alerts';
 
 const VALID_HOURS = [1, 2, 4];
 
@@ -27,13 +31,21 @@ export default function ActiveSessionPage() {
   const [showExit, setShowExit] = useState(false);
   const [showResumo, setShowResumo] = useState(false);
   const [showAnotacao, setShowAnotacao] = useState(false);
+  const [tentativa, setTentativa] = useState<Record<string, string>>({});
+  const [travadas, setTravadas] = useState<Set<string>>(new Set());
+  const [folhaRosto, setFolhaRosto] = useState<Bucket | null>(null);
+
   const lockTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const blocosVistos = useRef<Set<Bucket>>(new Set());
+  const alertsFired = useRef<Set<number>>(new Set());
+  const prefsRef = useRef<UserPreferences>(DEFAULT_PREFERENCES);
+  useEffect(() => { prefsRef.current = prefs; }, [prefs]);
 
   useEffect(() => () => {
     if (lockTimeout.current) clearTimeout(lockTimeout.current);
   }, []);
 
-  // 1. Carga inicial: revisão -> última sessão; senão retoma/inicia a ativa.
+  // 1. Carga inicial.
   useEffect(() => {
     if (!router.isReady) return;
     setPrefs(storage.getUserPreferences());
@@ -52,23 +64,38 @@ export default function ActiveSessionPage() {
 
     const existing = storage.getActiveSession();
     if (existing && existing.questoes_selecionadas.length > 0) {
-      setSession(existing);
-      const answers = existing.respostas_usuario;
-      const firstUnanswered = existing.questoes_selecionadas.findIndex(q => !answers[q.id]);
-      setCurrentIdx(firstUnanswered >= 0 ? firstUnanswered : 0);
-      setLoading(false);
+      hydrate(existing);
     } else {
       initializeNewSession();
     }
   }, [router.isReady]);
 
-  // Reseta os painéis auxiliares ao trocar de questão.
-  useEffect(() => {
-    setShowResumo(false);
-    setShowAnotacao(revisao || prefs.ver_anotacoes);
-  }, [currentIdx, revisao, prefs.ver_anotacoes]);
+  const hydrate = (s: ActiveSession) => {
+    setSession(s);
+    setTentativa({ ...s.respostas_usuario });
+    const answers = s.respostas_usuario;
+    const firstUnanswered = s.questoes_selecionadas.findIndex(q => !answers[q.id]);
+    const idx = firstUnanswered >= 0 ? firstUnanswered : 0;
+    setCurrentIdx(idx);
+    blocosVistos.current = new Set(
+      s.questoes_selecionadas.slice(0, idx).map((q: any) => bucketOf(q.disciplina))
+    );
+    setLoading(false);
+  };
 
-  // 2. Cronômetro (não roda na revisão).
+  // Painéis auxiliares + folha de rosto ao trocar de questão.
+  useEffect(() => {
+    if (!session || revisao) return;
+    setShowResumo(false);
+    setShowAnotacao(prefs.ver_anotacoes);
+
+    const q = session.questoes_selecionadas[currentIdx];
+    if (!q) return;
+    const bucket = bucketOf(q.disciplina);
+    if (!blocosVistos.current.has(bucket)) setFolhaRosto(bucket);
+  }, [currentIdx, session?.id, revisao, prefs.ver_anotacoes]);
+
+  // 2. Cronômetro (não roda na revisão; roda mesmo com a folha de rosto aberta).
   useEffect(() => {
     if (!session || loading || error || revisao) return;
 
@@ -80,14 +107,27 @@ export default function ActiveSessionPage() {
 
         if (remaining <= 0) {
           clearInterval(interval);
-          setTimeout(() => finishSession(prev), 0);
-          return prev;
+          const done = { ...prev, tempo_restante_segundos: 0, tempo_total_decorrido_segundos: elapsed };
+          storage.saveActiveSession(done);
+          setTimeout(() => router.replace('/simulado/cartao?timeout=1'), 0);
+          return done;
         }
 
         const currentQuestion = prev.questoes_selecionadas[currentIdx];
         const updatedQuestionTime = { ...prev.cronometro_questoes };
         if (currentQuestion) {
           updatedQuestionTime[currentQuestion.id] = (updatedQuestionTime[currentQuestion.id] || 0) + 1;
+        }
+
+        // Alertas sonoros (mesmo com o tempo por questão oculto).
+        const fire = alertaNoTick(
+          { tempoDecorridoSeg: elapsed, tempoRestanteSeg: remaining },
+          alertsFired.current
+        );
+        if (fire && prefsRef.current.alertas_sonoros) {
+          alertsFired.current.add(fire.marco);
+          if (fire.tipo === 'meia-hora') playMeiaHora();
+          else playDezMinutos();
         }
 
         const updated = {
@@ -134,6 +174,9 @@ export default function ActiveSessionPage() {
 
       storage.saveActiveSession(newSession);
       setSession(newSession);
+      setTentativa({});
+      setCurrentIdx(0);
+      blocosVistos.current = new Set();
       if (hasFallback) setShowToast(true);
       setLoading(false);
     } catch (err: any) {
@@ -143,57 +186,53 @@ export default function ActiveSessionPage() {
     }
   };
 
-  const finishSession = (latestSession?: ActiveSession) => {
-    const s = latestSession || session;
-    if (s) {
-      let correct = 0;
-      const total = s.questoes_selecionadas.length;
-      const performance: Record<string, { corretas: number; total: number }> = {};
-
-      s.questoes_selecionadas.forEach(q => {
-        const disc = q.disciplina || 'Outros';
-        if (!performance[disc]) performance[disc] = { corretas: 0, total: 0 };
-        performance[disc].total += 1;
-
-        const userAnswerId = s.respostas_usuario[q.id];
-        const correctOption = q.opcoes.find((o: any) => o.is_correta);
-        if (userAnswerId && correctOption && userAnswerId === correctOption.id) {
-          correct += 1;
-          performance[disc].corretas += 1;
-        }
-      });
-
-      storage.addSessionHistory({
-        session_id: s.id,
-        data_conclusao: new Date().toISOString(),
-        duracao_planejada_minutos: s.duracao_total_minutos,
-        tempo_gasto_segundos: s.tempo_total_decorrido_segundos,
-        pontuacao_total: correct,
-        total_questoes: total,
-        desempenho_por_disciplina: performance,
-      });
-      storage.saveUltimaSessao(s);
-      storage.clearActiveSession();
-    }
-    router.replace('/simulado/results');
-  };
-
-  // Seleção de alternativa com trava tátil transitória (debounce ~400ms).
-  const selectOption = (questaoId: string, opcaoId: string) => {
-    if (isLocking || revisao) return;
+  // Seleção provisória (debounce ~300ms contra duplo-toque).
+  const escolher = (questaoId: string, opcaoId: string) => {
+    if (isLocking || revisao || travadas.has(questaoId)) return;
+    unlockAudio();
     setIsLocking(true);
     if (lockTimeout.current) clearTimeout(lockTimeout.current);
-    lockTimeout.current = setTimeout(() => setIsLocking(false), 400);
+    lockTimeout.current = setTimeout(() => setIsLocking(false), 300);
+    setTentativa(prev => ({ ...prev, [questaoId]: opcaoId }));
+  };
+
+  const confirmar = () => {
+    if (!session) return;
+    const q = session.questoes_selecionadas[currentIdx];
+    const oid = tentativa[q.id];
+    if (!oid || travadas.has(q.id)) return;
 
     setSession(prev => {
       if (!prev) return prev;
       const updated = {
         ...prev,
-        respostas_usuario: { ...prev.respostas_usuario, [questaoId]: opcaoId },
+        respostas_usuario: { ...prev.respostas_usuario, [q.id]: oid },
       };
       storage.saveActiveSession(updated);
       return updated;
     });
+
+    if (prefs.feedback_imediato && sessaoTemGabaritoFn([q])) {
+      setTravadas(prev => new Set(prev).add(q.id));
+    }
+  };
+
+  const irPara = (idx: number) => {
+    setCurrentIdx(Math.min(Math.max(0, idx), (session?.questoes_selecionadas.length || 1) - 1));
+  };
+
+  const avancar = () => {
+    if (!session) return;
+    const isLast = currentIdx >= session.questoes_selecionadas.length - 1;
+    if (!isLast) irPara(currentIdx + 1);
+    else if (revisao) router.push('/simulado/results');
+    else router.push('/simulado/cartao');
+  };
+
+  const dismissFolha = () => {
+    if (folhaRosto) blocosVistos.current.add(folhaRosto);
+    setFolhaRosto(null);
+    unlockAudio();
   };
 
   if (loading) {
@@ -234,26 +273,21 @@ export default function ActiveSessionPage() {
   const totalQuestions = session.questoes_selecionadas.length;
   const currentQuestion = session.questoes_selecionadas[currentIdx];
   const isLast = currentIdx >= totalQuestions - 1;
+  const bloco = bucketLabel(bucketOf(currentQuestion.disciplina));
 
-  const temGabarito = !!currentQuestion?.opcoes?.some((o: any) => o.is_correta);
-  const sessaoTemGabarito = session.questoes_selecionadas.some(
-    (q: any) => q.opcoes?.some((o: any) => o.is_correta)
-  );
+  const respostasVisiveis: Record<string, string> = revisao
+    ? (session.cartao_respostas || session.respostas_usuario)
+    : session.respostas_usuario;
 
+  const temGabaritoQ = sessaoTemGabaritoFn([currentQuestion]);
   const answeredCount = session.questoes_selecionadas.filter(q => session.respostas_usuario[q.id]).length;
-  const correctCount = session.questoes_selecionadas.filter(q => {
-    const ans = session.respostas_usuario[q.id];
-    const correct = q.opcoes?.find((o: any) => o.is_correta);
-    return ans && correct && ans === correct.id;
-  }).length;
   const progressPercent = ((revisao ? currentIdx + 1 : answeredCount) / totalQuestions) * 100;
 
-  const scoreLabel = revisao
-    ? (sessaoTemGabarito ? `${correctCount}/${totalQuestions}` : `${answeredCount}/${totalQuestions}`)
-    : (prefs.feedback_imediato && sessaoTemGabarito ? `${correctCount} pts` : `${answeredCount}/${totalQuestions}`);
-
-  const showResumoBtn = revisao || prefs.feedback_imediato;
-  const showAnotacaoBtn = revisao || prefs.ver_anotacoes;
+  const qTravada = travadas.has(currentQuestion.id);
+  const podeConfirmar = !revisao && !qTravada && !!tentativa[currentQuestion.id]
+    && tentativa[currentQuestion.id] !== session.respostas_usuario[currentQuestion.id];
+  const jaConfirmadaIgual = !revisao && !!session.respostas_usuario[currentQuestion.id]
+    && session.respostas_usuario[currentQuestion.id] === tentativa[currentQuestion.id];
 
   const handleExitClick = () => {
     if (revisao) router.push('/');
@@ -261,7 +295,7 @@ export default function ActiveSessionPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+    <div className="h-[100dvh] bg-slate-50 flex flex-col font-sans overflow-hidden">
       {showToast && <WarningToast message="Atenção: Algumas faixas tiveram a quantidade adaptada por falta de questões no banco." />}
       {showExit && (
         <ExitDialog
@@ -270,9 +304,11 @@ export default function ActiveSessionPage() {
           onDiscard={() => { storage.clearActiveSession(); router.push('/'); }}
         />
       )}
+      {folhaRosto && <FolhaRosto titulo={bucketLabel(folhaRosto)} onContinue={dismissFolha} />}
 
-      <div className="p-4 bg-white shadow-sm flex-shrink-0 border-b border-slate-100">
-        <div className="flex items-center justify-between mb-3">
+      {/* CABEÇALHO FIXO */}
+      <header className="flex-shrink-0 p-4 bg-white shadow-sm border-b border-slate-100">
+        <div className="flex items-center justify-between mb-2">
           <button
             type="button"
             onClick={handleExitClick}
@@ -281,12 +317,7 @@ export default function ActiveSessionPage() {
           >
             ✕
           </button>
-          <div className="flex flex-col items-center">
-            <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400 leading-none">
-              {revisao ? 'Revisão' : 'Score'}
-            </span>
-            <span className="text-base font-black text-indigo-600 tracking-tight mt-0.5">{scoreLabel}</span>
-          </div>
+          <span className="text-sm font-black uppercase tracking-wider text-indigo-600">{bloco}</span>
           <div className="w-9 h-9" aria-hidden="true" />
         </div>
 
@@ -299,20 +330,22 @@ export default function ActiveSessionPage() {
           />
         )}
 
-        <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden mb-4 border border-slate-200/40">
+        <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden mb-2 border border-slate-200/40">
           <div
             className="bg-indigo-600 h-full rounded-full transition-all duration-300 ease-out"
             style={{ width: `${progressPercent}%` }}
           />
         </div>
 
-        <div className="flex justify-between items-center text-sm font-semibold mb-1 mt-2">
-          <span className="text-slate-500 font-extrabold text-xs tracking-wider uppercase">Questão {currentIdx + 1} de {totalQuestions}</span>
-          <span className="bg-indigo-50 text-indigo-600 px-3 py-1 rounded-full text-xs font-bold tracking-wide uppercase">{currentQuestion?.disciplina}</span>
+        <div className="text-center">
+          <span className="text-slate-500 font-extrabold text-xs tracking-wider uppercase">
+            Questão {currentIdx + 1} de {totalQuestions} · {currentQuestion?.disciplina}
+          </span>
         </div>
-      </div>
+      </header>
 
-      <div className="flex-1 p-4 overflow-y-auto max-w-md mx-auto w-full">
+      {/* CORPO ROLÁVEL */}
+      <main className="flex-1 overflow-y-auto p-4 max-w-md mx-auto w-full">
         {currentQuestion?.textos_de_apoio?.conteudo && (
           <SupportTextPanel
             titulo={currentQuestion.textos_de_apoio.titulo}
@@ -323,6 +356,12 @@ export default function ActiveSessionPage() {
         <p className="text-lg sm:text-xl font-bold text-slate-800 leading-relaxed mb-2 whitespace-pre-wrap">
           {currentQuestion?.enunciado}
         </p>
+
+        <OrigemConcurso
+          banca={currentQuestion?.concursos?.banca}
+          orgao={currentQuestion?.concursos?.orgao}
+          ano={currentQuestion?.concursos?.ano}
+        />
 
         {currentQuestion?.possui_imagem && currentQuestion?.imagem_url && (
           // eslint-disable-next-line @next/next/no-img-element
@@ -338,23 +377,27 @@ export default function ActiveSessionPage() {
           </p>
         )}
 
-        {currentQuestion?.opcoes.map((opt: any, i: number) => (
-          <OptionButton
-            key={opt.id}
-            texto={opt.texto}
-            index={i}
-            isSelected={session.respostas_usuario[currentQuestion.id] === opt.id}
-            isCorrect={opt.is_correta}
-            showImmediateFeedback={!revisao && prefs.feedback_imediato && temGabarito}
-            revealCorrect={revisao && temGabarito}
-            locked={isLocking || revisao}
-            onClick={() => selectOption(currentQuestion.id, opt.id)}
-          />
-        ))}
+        {currentQuestion?.opcoes.map((opt: any, i: number) => {
+          const confirmada = respostasVisiveis[currentQuestion.id] === opt.id;
+          return (
+            <OptionButton
+              key={opt.id}
+              texto={opt.texto}
+              index={i}
+              isSelected={confirmada}
+              tentative={!revisao && !confirmada && tentativa[currentQuestion.id] === opt.id}
+              isCorrect={opt.is_correta}
+              showImmediateFeedback={!revisao && prefs.feedback_imediato && temGabaritoQ}
+              revealCorrect={revisao && sessaoTemGabaritoFn([currentQuestion])}
+              locked={isLocking || revisao || qTravada}
+              onClick={() => escolher(currentQuestion.id, opt.id)}
+            />
+          );
+        })}
 
-        {(showResumoBtn || showAnotacaoBtn) && (
+        {(revisao || prefs.feedback_imediato || prefs.ver_anotacoes) && (
           <div className="flex gap-2 mt-4">
-            {showResumoBtn && (
+            {(revisao || prefs.feedback_imediato) && (
               <button
                 type="button"
                 onClick={() => setShowResumo(v => !v)}
@@ -366,7 +409,7 @@ export default function ActiveSessionPage() {
                 💡 Resumo do Assunto
               </button>
             )}
-            {showAnotacaoBtn && (
+            {(revisao || prefs.ver_anotacoes) && (
               <button
                 type="button"
                 onClick={() => setShowAnotacao(v => !v)}
@@ -381,31 +424,49 @@ export default function ActiveSessionPage() {
           </div>
         )}
 
-        {showResumoBtn && showResumo && <ResumoAssunto resumo={currentQuestion?.resumo_assunto} />}
-        {showAnotacaoBtn && showAnotacao && currentQuestion && (
+        {(revisao || prefs.feedback_imediato) && showResumo && <ResumoAssunto resumo={currentQuestion?.resumo_assunto} />}
+        {(revisao || prefs.ver_anotacoes) && showAnotacao && currentQuestion && (
           <AnotacaoField questaoId={currentQuestion.id} />
         )}
-      </div>
+      </main>
 
-      <div className="p-4 bg-white border-t border-slate-100 flex justify-between flex-shrink-0 max-w-md mx-auto w-full rounded-t-3xl shadow-lg">
+      {/* RODAPÉ FIXO: < · Confirma · > */}
+      <footer className="flex-shrink-0 p-3 bg-white border-t border-slate-100 flex items-center gap-2 max-w-md mx-auto w-full">
         <button
-          onClick={() => setCurrentIdx(Math.max(0, currentIdx - 1))}
-          className="px-6 py-4 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 rounded-2xl font-extrabold transition duration-150 disabled:opacity-50"
+          onClick={() => irPara(currentIdx - 1)}
           disabled={currentIdx === 0}
+          aria-label="Questão anterior"
+          className="w-14 h-14 flex items-center justify-center bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 rounded-2xl font-black text-xl transition disabled:opacity-40"
         >
-          Anterior
+          &lt;
         </button>
+
+        {revisao ? (
+          <div className="flex-1 text-center text-xs font-bold uppercase tracking-widest text-slate-400">Modo revisão</div>
+        ) : (
+          <button
+            onClick={confirmar}
+            disabled={!podeConfirmar}
+            className={`flex-1 h-14 rounded-2xl font-black text-base transition active:scale-95 ${
+              podeConfirmar
+                ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-100'
+                : jaConfirmadaIgual
+                ? 'bg-emerald-50 text-emerald-600 border border-emerald-200'
+                : 'bg-slate-100 text-slate-400'
+            }`}
+          >
+            {jaConfirmadaIgual ? (qTravada ? 'Confirmada 🔒' : 'Confirmada ✓') : 'Confirma'}
+          </button>
+        )}
+
         <button
-          onClick={() => {
-            if (!isLast) setCurrentIdx(currentIdx + 1);
-            else if (revisao) router.push('/simulado/results');
-            else finishSession();
-          }}
-          className="px-8 py-4 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white rounded-2xl font-extrabold transition duration-150 shadow-md shadow-indigo-100"
+          onClick={avancar}
+          aria-label={isLast ? (revisao ? 'Ver resultados' : 'Ir para o cartão') : 'Próxima questão'}
+          className="w-14 h-14 flex items-center justify-center bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white rounded-2xl font-black text-xl transition shadow-md shadow-indigo-100"
         >
-          {!isLast ? 'Próxima' : revisao ? 'Ver resultados' : 'Finalizar'}
+          {isLast ? '✓' : '>'}
         </button>
-      </div>
+      </footer>
     </div>
   );
 }

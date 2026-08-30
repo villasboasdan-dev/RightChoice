@@ -4,12 +4,14 @@ export interface UserPreferences {
   feedback_imediato: boolean;
   ocultar_tempo_questao: boolean;
   ver_anotacoes: boolean;
+  alertas_sonoros: boolean;
 }
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
   feedback_imediato: false,
   ocultar_tempo_questao: false,
   ver_anotacoes: false,
+  alertas_sonoros: true,
 };
 
 export const ANOTACAO_MAX = 100;
@@ -20,8 +22,10 @@ export interface ActiveSession {
   tempo_restante_segundos: number;
   tempo_total_decorrido_segundos: number;
   questoes_selecionadas: any[]; // using any for now, will type properly later
-  respostas_usuario: Record<string, string>; // questao_id -> opcao_id
+  respostas_usuario: Record<string, string>; // questao_id -> opcao_id (confirmada no simulado)
+  cartao_respostas?: Record<string, string>; // questao_id -> opcao_id (pintada no cartão)
   cronometro_questoes: Record<string, number>; // questao_id -> segundos
+  tempo_cartao_segundos?: number; // tempo gasto preenchendo o cartão
   timestamp_inicio: string;
 }
 
@@ -30,9 +34,11 @@ export interface SessionHistoryEntry {
   data_conclusao: string;
   duracao_planejada_minutos: number;
   tempo_gasto_segundos: number;
+  tempo_cartao_segundos?: number;
   pontuacao_total: number;
   total_questoes: number;
   desempenho_por_disciplina: Record<string, { corretas: number; total: number }>;
+  desempenho_por_bloco?: Record<string, { corretas: number; total: number }>;
 }
 
 const PREFIX = 'rightchoice_';
@@ -121,5 +127,14 @@ export const storage = {
     const history = this.getSessionHistory();
     history.push(entry);
     this.set('session_history', history);
-  }
+  },
+
+  // Marca que o histórico/anotações locais já foram enviados para a conta logada.
+  isMigrado(): boolean {
+    return this.get<boolean>('migrado') === true;
+  },
+
+  setMigrado(): void {
+    this.set('migrado', true);
+  },
 };

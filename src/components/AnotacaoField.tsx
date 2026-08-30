@@ -1,23 +1,33 @@
-import React, { useEffect, useState } from 'react';
-import { storage, ANOTACAO_MAX } from '../services/storage';
+import React, { useEffect, useRef, useState } from 'react';
+import { ANOTACAO_MAX } from '../services/storage';
+import { userData } from '../services/userData';
 
 interface AnotacaoFieldProps {
   questaoId: string;
 }
 
-// Anotação pessoal por questão (máx. 100 chars), salva localmente e reaproveitada
-// em sessões futuras / na revisão.
+// Anotação pessoal por questão (máx. 100 chars). Logado -> Supabase; anônimo ->
+// localStorage. Save com debounce para não bater no banco a cada tecla.
 export const AnotacaoField: React.FC<AnotacaoFieldProps> = ({ questaoId }) => {
   const [texto, setTexto] = useState('');
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    setTexto(storage.getAnotacao(questaoId));
+    let ativo = true;
+    userData.getAnotacao(questaoId).then(t => { if (ativo) setTexto(t); });
+    return () => {
+      ativo = false;
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+    };
   }, [questaoId]);
 
   const onChange = (valor: string) => {
     const limitado = valor.slice(0, ANOTACAO_MAX);
     setTexto(limitado);
-    storage.saveAnotacao(questaoId, limitado);
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      userData.saveAnotacao(questaoId, limitado).catch(() => {});
+    }, 500);
   };
 
   return (

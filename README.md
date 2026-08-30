@@ -41,6 +41,21 @@ A mobile-first, installable Web PWA built on Next.js, Tailwind CSS, and Supabase
    npm run dev
    ```
 
+### Login com Google (opcional)
+
+O login é opcional — sem ele o app roda anônimo no `localStorage`. Para ativar:
+
+1. Aplicar as migrations em `supabase/migrations/` (SQL Editor do Supabase). A
+   `20260829120000_auth_e_dados_usuario.sql` cria `sessoes`/`anotacoes` com RLS.
+2. **Google Cloud Console** → APIs & Services → Credentials → *OAuth 2.0 Client ID*
+   (tipo "Web application"). Authorized redirect URI:
+   `https://<seu-ref>.supabase.co/auth/v1/callback`.
+3. **Supabase** → Authentication → Providers → **Google**: colar Client ID e Secret.
+4. **Supabase** → Authentication → URL Configuration → adicionar em *Redirect URLs*:
+   `http://localhost:3000/` e a URL de produção na Vercel (`https://.../`).
+
+Ao logar pela 1ª vez, o histórico/anotações locais são migrados para a conta.
+
 ### Python ETL Pipeline
 
 1. Setup the virtual environment:
